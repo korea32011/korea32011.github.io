@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>올인슈 업무</title>
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#1d3fbf">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="app.css?v=1797320438">
+</head>
+<body>
+<header class="top">
+  <div class="row">
+    <span class="brand">올인슈</span>
+    <span class="who" id="who"></span>
+    <button id="inst" class="hide hb2">앱으로 설치</button>
+    <div class="hbtn"><button id="mailChk" title="네이트 받은메일함에서 고객 회신 가져오기">회신 확인</button><button id="setBtn">설정</button><button id="logoutBtn">로그아웃</button></div>
+  </div>
+  <p class="sample hide" id="demoBar">체험 모드예요. 서버에 저장되지 않고, 새로고침하면 처음으로 돌아가요.</p>
+</header>
+
+<main>
+ <div id="pg-sum">
+  <h1 id="head"></h1>
+  <p class="sub" id="headsub"></p>
+  <div class="month"><button id="prev" aria-label="이전 달">‹</button><b id="mlabel"></b><button id="next" aria-label="다음 달">›</button></div>
+  <section class="grid" id="kpi" aria-label="체결 실적"></section>
+  <section class="card rate" aria-label="갱신율">
+    <h2>갱신율</h2>
+    <div class="line"><span class="big num" id="rate"></span><span class="num" id="ratetxt" style="color:var(--mute)"></span></div>
+    <div class="meter" id="meter"></div>
+    <div class="legend" id="legend"></div>
+  </section>
+  <section class="card prog" aria-label="진행 중인 건">
+    <h2>처리 중인 접수 건 <span class="num" id="progn"></span></h2>
+    <div class="tabs" id="ptabs"></div>
+    <div id="plist"></div>
+  </section>
+  <section class="card boss hide" id="boss" aria-label="조직원별 실적">
+    <h2>조직원별 실적</h2>
+    <div class="scroll"><table><thead><tr><th>이름</th><th>신규</th><th>갱신</th><th>장기재물</th><th>장기인</th><th>일반 보험료</th><th>처리 중</th></tr></thead><tbody id="btab"></tbody></table></div>
+  </section>
+ </div>
+
+ <div id="pg-today" class="hide">
+  <h1 id="thead">오늘 연락할 고객</h1>
+  <p class="sub" id="tsub"></p>
+  <div class="tprog"><div class="meter" id="tmeter"></div><b class="num" id="tcount"></b></div>
+  <div id="treply"></div>
+  <div class="tabs" id="ttabs"></div>
+  <div id="tlist"></div>
+ </div>
+
+ <div id="pg-led" class="hide">
+  <h1 id="lhead">접수 대장</h1>
+  <p class="sub" id="lsub"></p>
+  <div class="srch"><input id="lq" type="search" placeholder="회사명, 보험종목, 연락처, 요청사항" aria-label="대장 검색"></div>
+  <div class="tabs" id="lst"></div>
+  <div class="flt">
+    <select id="lkind" aria-label="구분"><option value="">구분 전체</option><option>신규</option><option>갱신</option><option>장기재물</option><option>장기인보험</option></select>
+    <select id="lmon" aria-label="접수월"></select>
+    <select id="lown" aria-label="업무 담당자" class="hide"></select>
+  </div>
+  <div id="lbody"></div>
+ </div>
+
+ <div id="pg-cust" class="hide">
+  <h1 id="chead">내 고객</h1>
+  <p class="sub" id="csub"></p>
+  <div class="srch"><input id="q" type="search" placeholder="상호, 대표자, 전화번호 뒷자리" aria-label="고객 검색"></div>
+  <div class="flt">
+    <select id="f-exp" aria-label="만기"><option value="">만기 전체</option><option value="1">1개월 이내 만기</option><option value="3">3개월 이내 만기</option><option value="none">계약 없음</option></select>
+    <select id="f-own" aria-label="담당자" class="hide"></select>
+  </div>
+  <div class="cnt"><span id="ccount"></span><span>만기 가까운 순</span></div>
+  <div class="cl" id="clist"></div>
+  <button class="more hide" id="cmore">더 보기</button>
+ </div>
+
+ <div id="pg-rec" class="hide">
+  <h1>기록하기</h1>
+  <p class="sub">통화나 상담이 끝나면 바로 남겨두세요. 실적과 고객 정보에 자동으로 반영돼요.</p>
+  <div class="rtabs" id="rtabs">
+    <button data-f="lead" aria-pressed="true">문의 접수<small>대장에 한 줄</small></button>
+    <button data-f="quote" aria-pressed="false">견적<small>비교 결과</small></button>
+    <button data-f="claim" aria-pressed="false">청구<small>사고 접수</small></button>
+  </div>
+  <form class="fm" id="f-lead" novalidate>
+    <div class="two">
+      <div class="fl"><span class="lb2">구분 <i>*</i></span><div class="chips" id="l-kind" data-one="1"></div></div>
+      <div class="fl"><label for="l-own">업무 담당자</label><select id="l-own"></select><div class="hint">작성자는 로그인한 사람으로 자동 기록돼요.</div></div>
+    </div>
+    <div class="fl"><label for="l-type">보험종목 <i>*</i></label><input id="l-type" list="dl-type" placeholder="예: 행사배상책임, 지게차, 화재보험" autocomplete="off"><div class="err">보험종목을 입력해 주세요</div><div class="chips" id="l-typeq" data-pick="1" style="margin-top:8px"></div></div>
+    <div class="two">
+      <div class="fl"><label for="l-name">회사명(고객명) <i>*</i></label><input id="l-name" list="dl-cust" placeholder="예: (주)한빛기공" autocomplete="off"><div class="err">회사명을 입력해 주세요</div><div class="hint" id="l-name-h"></div></div>
+      <div class="fl"><label for="l-ceo">고객 담당자</label><input id="l-ceo" placeholder="예: 이보라 과장" autocomplete="off"></div>
+    </div>
+    <div class="two">
+      <div class="fl"><label for="l-tel">연락처 <i>*</i></label><input id="l-tel" type="tel" inputmode="tel" placeholder="010-0000-0000"><div class="err">연락처를 입력해 주세요</div></div>
+      <div class="fl"><label for="l-mail">이메일</label><input id="l-mail" inputmode="email" placeholder="필요서류 메일 받을 곳" autocomplete="off"><div class="err">이메일 형식을 확인해 주세요</div></div>
+    </div>
+    <div class="two">
+      <div class="fl"><label for="l-biz">업종</label><input id="l-biz" placeholder="예: 음식점, 학원" autocomplete="off"></div>
+      <div class="fl"><span class="lb2">문의 방법</span><div class="chips" id="l-ch" data-one="1"></div></div>
+    </div>
+    <div class="fl"><span class="lb2">어떻게 알고 왔나요</span><div class="chips" id="l-src" data-one="1"></div></div>
+    <div class="fl"><label for="l-memo">요청/문의사항</label><textarea id="l-memo" placeholder="예: 12월 체육행사 500명 예상, 임차시설 포함 / 비교견적 요청"></textarea><div class="err">주민번호나 계좌번호로 보이는 숫자가 있어요. 개인정보는 여기 적지 말고 보험사 전산에만 입력해 주세요.</div></div>
+    <button class="save" type="submit">접수 등록</button>
+    <div class="ok" id="ok-lead"></div>
+  </form>
+  <form class="fm hide" id="f-quote" novalidate>
+    <div class="fl"><label for="q-cust">고객 <i>*</i></label><input id="q-cust" list="dl-cust" placeholder="상호 검색" autocomplete="off"><div class="err">목록에 있는 고객을 골라 주세요</div></div>
+    <div class="fl"><span class="lb2">보험사별 연 보험료 <i>*</i></span><div id="q-rows"></div><button type="button" class="add" id="q-add">+ 보험사 추가</button><div class="err" id="q-err">보험사와 보험료를 하나 이상 입력해 주세요</div></div>
+    <div class="fl"><label for="q-memo">메모</label><textarea id="q-memo" placeholder="담보 차이, 고객 반응 등"></textarea></div>
+    <div class="fl"><label for="q-file">비교견적 파일</label><input id="q-file" type="file" multiple accept=".pdf,.xlsx,.xls,.jpg,.jpeg,.png,.hwp,.docx"><div class="hint">비교표 PDF, 엑셀, 사진 등. 고객 상세와 접수 대장에서 다시 열 수 있어요.</div></div>
+    <button class="save" type="submit">견적 저장</button>
+    <div class="ok" id="ok-quote"></div>
+  </form>
+  <form class="fm hide" id="f-claim" novalidate>
+    <div class="fl"><label for="c-cust">고객 <i>*</i></label><input id="c-cust" list="dl-cust" placeholder="상호 검색" autocomplete="off"><div class="err">목록에 있는 고객을 골라 주세요</div></div>
+    <div class="fl"><label for="c-date">사고일</label><input id="c-date" type="date"></div>
+    <div class="fl"><label for="c-what">사고 내용 <i>*</i></label><textarea id="c-what" placeholder="예: 손님이 매장 바닥에 미끄러져 다침, 병원 치료 중"></textarea><div class="err">사고 내용을 적어 주세요</div></div>
+    <div class="fl"><span class="lb2">진행 상태</span><div class="chips" id="c-st" data-one="1"></div></div>
+    <div class="fl"><label for="c-file">사고 서류·사진</label><input id="c-file" type="file" multiple></div>
+    <button class="save" type="submit">청구 접수 저장</button>
+    <div class="ok" id="ok-claim"></div>
+  </form>
+  <datalist id="dl-cust"></datalist><datalist id="dl-type"></datalist>
+  <p class="hint">체결은 접수 대장에서 진행상황을 '완료'로 바꾸고 증권 정보를 넣으면 실적에 잡혀요.</p>
+ </div>
+
+ <div id="pg-blog" class="hide">
+  <h1>블로그 소재</h1>
+  <p class="sub">요즘 나온 보험 이슈와 근거 자료예요. 출처를 열어 확인하고, "AI 글 뼈대"를 누르면 블로그 글 구성을 잡아줘요.</p>
+  <div class="chips" id="bl-f" style="margin:10px 0"></div>
+  <div id="bl-list"></div>
+  <h2 style="font-size:17px;margin:22px 0 8px">소재 찾을 때 보는 곳</h2>
+  <div id="bl-src"></div>
+  <p class="hint" style="margin-top:10px">글에 숫자·날짜를 쓸 땐 출처 원문을 꼭 다시 확인하세요.</p>
+ </div>
+</main>
+
+<div class="pane" id="pane" role="dialog" aria-modal="true" aria-labelledby="p-name">
+  <div class="bar2"><button id="p-back" aria-label="목록으로">‹</button><b id="p-name"></b></div>
+  <div class="in" id="p-body"></div>
+</div>
+
+<div class="pane" id="lpane" role="dialog" aria-modal="true" aria-labelledby="lp-name">
+  <div class="bar2"><button id="lp-back" aria-label="대장으로">‹</button><b id="lp-name"></b></div>
+  <div class="in"><form class="fm" id="lp-form" novalidate>
+    <div class="fl"><span class="lb2">진행상황</span><div class="chips" id="lp-st" data-one="1"></div></div>
+    <div class="two">
+      <div class="fl"><span class="lb2">구분</span><div class="chips" id="lp-kind" data-one="1"></div></div>
+      <div class="fl"><label for="lp-own">업무 담당자</label><select id="lp-own"></select></div>
+    </div>
+    <div class="hint" id="lp-meta"></div>
+    <div class="fl"><label for="lp-type">보험종목</label><input id="lp-type" list="dl-type" autocomplete="off"></div>
+    <div class="two">
+      <div class="fl"><label for="lp-co">회사명</label><input id="lp-co" autocomplete="off"></div>
+      <div class="fl"><label for="lp-pic">고객 담당자</label><input id="lp-pic" autocomplete="off"></div>
+    </div>
+    <div class="two">
+      <div class="fl"><label for="lp-tel">연락처</label><input id="lp-tel" type="tel"></div>
+      <div class="fl"><label for="lp-mail">이메일</label><input id="lp-mail" inputmode="email" autocomplete="off"></div>
+    </div>
+    <div class="fl"><label for="lp-req">요청/문의사항</label><textarea id="lp-req"></textarea><div class="err">주민번호나 계좌번호로 보이는 숫자가 있어요. 개인정보는 보험사 전산에만 입력해 주세요.</div></div>
+    <div class="fl"><label for="lp-next">다음 연락일</label><input id="lp-next" type="date"><div class="hint">정해 두면 그날 '오늘 연락'에 떠요.</div></div>
+    <div class="acts" style="grid-template-columns:repeat(2,minmax(0,1fr));margin-top:14px"><button type="button" id="lp-mailbtn" class="pri">필요서류 메일 보내기</button><button type="button" id="lp-freemail">메일 직접 쓰기</button></div>
+    <div id="lp-reply"></div>
+    <div id="lp-quotes"></div>
+    <div id="lp-files"></div>
+    <div id="lp-hist"></div>
+    <div class="sec">증권 정보 <span class="kd">진행상황을 '완료'로 저장하려면 필요해요</span></div>
+    <label class="upl" for="lp-pdf"><b>증권 PDF 올리기</b><span>보험사·증권번호·보험료·계약일·만기일을 자동으로 채우고 증권 파일도 보관해요</span></label>
+    <input type="file" id="lp-pdf" accept="application/pdf,.pdf" class="hide">
+    <div id="lp-pdf-r" class="pdfr hide"></div>
+    <div class="two">
+      <div class="fl"><label for="lp-ins">보험사</label><select id="lp-ins"></select><div class="err">보험사를 골라 주세요</div></div>
+      <div class="fl"><label for="lp-insp">보험사 담당</label><input id="lp-insp" placeholder="예: 이강준" autocomplete="off"></div>
+    </div>
+    <div class="two">
+      <div class="fl"><label for="lp-pol">증권번호</label><input id="lp-pol" autocomplete="off"></div>
+      <div class="fl"><label for="lp-prem" id="lp-prem-l">보험료(원)</label><input id="lp-prem" inputmode="numeric" placeholder="예: 270600"><div class="err">보험료를 입력해 주세요</div></div>
+    </div>
+    <div class="two">
+      <div class="fl"><label for="lp-ctr">계약일자</label><input id="lp-ctr" type="date"><div class="err">계약일자를 골라 주세요</div></div>
+      <div class="fl"><label for="lp-exp" id="lp-exp-l">갱신만기일</label><input id="lp-exp" type="date"><div class="hint" id="lp-exp-h">계약일자를 넣으면 1년 뒤로 자동 입력돼요.</div></div>
+    </div>
+    <div class="two hide" id="lp-long">
+      <div class="fl"><label for="lp-pay">납입기간</label><select id="lp-pay"><option value="">고르기</option><option>3</option><option>5</option><option>10</option><option>15</option><option>20</option><option>전기납</option></select><div class="err">납입기간을 골라 주세요</div></div>
+      <div class="fl"><label for="lp-term">보장기간(만기)</label><select id="lp-term"><option value="">고르기</option><option>3</option><option>5</option><option>10</option><option>15</option><option>20</option><option>30</option><option>80세</option><option>90세</option><option>100세</option><option>종신</option></select><div class="err">보장기간을 골라 주세요</div></div>
+    </div>
+    <button class="save" type="submit">저장</button>
+    <button type="button" class="add" id="lp-del" style="margin-top:10px;color:var(--warn)">이 접수 건 삭제</button>
+  </form></div>
+</div>
+
+<div class="sheet" id="msheet" role="dialog" aria-modal="true" aria-labelledby="ms-t" style="max-height:90vh;overflow-y:auto">
+  <div style="display:flex;justify-content:space-between;align-items:center"><h3 id="ms-t">필요서류 메일</h3><button type="button" id="ms-x" aria-label="닫기" style="border:0;background:none;font-size:26px;width:44px;height:44px">×</button></div>
+  <div class="lb">받는 사람</div>
+  <input id="ms-to" class="mi" inputmode="email" placeholder="고객 이메일">
+  <div id="ms-tplw"><div class="lb">안내 양식 (보험종목 따라 자동 선택)</div><select id="ms-tpl" class="mi"></select></div>
+  <div id="ms-docsw"><div class="lb">필요서류 (눌러서 빼거나 넣기)</div><div class="chips" id="ms-docs"></div></div>
+  <div class="lb">첨부파일 <small style="font-weight:400;color:var(--mute)">눌러서 넣거나 빼기</small></div>
+  <div class="chips" id="ms-att"></div>
+  <label class="add" for="ms-up" style="display:flex;align-items:center;justify-content:center;cursor:pointer;margin-top:6px">+ 내 PC·휴대폰에서 파일 첨부</label>
+  <input type="file" id="ms-up" multiple class="hide">
+  <div class="lb">제목</div>
+  <input id="ms-sub" class="mi">
+  <div class="lb">본문</div>
+  <textarea id="ms-body" style="min-height:220px"></textarea>
+  <button class="save" id="ms-done" style="margin-top:12px">보내기</button>
+  <p class="hint" style="margin-top:6px" id="ms-from"></p>
+  <details class="msg" style="margin-top:6px"><summary>직접 복사해서 보내기</summary>
+  <div class="acts" style="margin-top:8px">
+    <button type="button" data-cp="ms-to">받는 사람 복사</button>
+    <button type="button" data-cp="ms-sub">제목 복사</button>
+    <button type="button" data-cp="ms-body">본문 복사</button>
+  </div>
+  <div class="acts" style="grid-template-columns:repeat(2,minmax(0,1fr))">
+    <a href="https://mail.nate.com" target="_blank" rel="noopener">네이트 메일 열기</a>
+    <button type="button" id="ms-manual" class="pri">직접 보냈어요 (기록만)</button>
+  </div>
+  </details>
+</div>
+<div class="dim" id="dim"></div>
+<div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sh-t">
+  <h3 id="sh-t">결과 기록</h3>
+  <div class="lb">연락 결과</div>
+  <div class="chips" id="sh-r"></div>
+  <div class="lb">다음 연락일</div>
+  <div class="chips" id="sh-d"></div>
+  <div class="lb">메모 (선택)</div>
+  <textarea id="sh-m" placeholder="예: 면적 변동 없음, 다음 주 견적 받기로"></textarea>
+  <button class="save" id="sh-s">저장</button>
+</div>
+
+<nav class="nav" aria-label="메뉴">
+  <button data-pg="sum" aria-current="page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>실적</button>
+  <button data-pg="today"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/></svg>오늘 연락</button>
+  <button data-pg="led"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>접수 대장</button>
+  <button data-pg="cust"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="8" r="4"/><path d="M2 21c0-4 3-6 7-6s7 2 7 6M17 11a3 3 0 1 0 0-6M22 21c0-3-2-5-5-5.5"/></svg>내 고객</button>
+  <button data-pg="rec"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>기록</button>
+  <button data-pg="blog"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M14 6l4 4"/></svg>블로그</button>
+</nav>
+<button id="aiFab" aria-label="AI에게 물어보기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg>AI 질문</button>
+
+<div id="login" role="dialog" aria-labelledby="lg-t">
+  <form class="lbox" id="lg-form" novalidate>
+    <span class="brand" id="lg-t">올인슈</span>
+    <h2>업무 프로그램 로그인</h2>
+    <input id="lg-id" placeholder="아이디" autocomplete="username" autocapitalize="off" aria-label="아이디">
+    <input id="lg-pw" type="password" placeholder="비밀번호" autocomplete="current-password" aria-label="비밀번호">
+    <div class="lerr" id="lg-err" role="alert"></div>
+    <button class="save" type="submit">로그인</button>
+    <div class="demo hide" id="lg-demo"><b>체험 모드 계정</b> (비밀번호는 모두 1234)<br>
+      지점장: <button type="button" data-demo="oke">oke</button> · 조직원: <button type="button" data-demo="hana">hana</button> <button type="button" data-demo="seojun">seojun</button></div>
+  </form>
+</div>
+
+<div class="pane" id="tpane" role="dialog" aria-modal="true" aria-labelledby="tp-t">
+  <div class="bar2"><button id="tp-back" aria-label="닫기">‹</button><b id="tp-t">약관 보관함</b></div>
+  <div class="in">
+    <p class="sub">보험사 공시실에서 받은 약관 PDF를 넣어 두면, AI 질문의 "약관에서 찾기"로 필요한 조항을 찾아 답해요. 한 번 넣으면 조직원 모두 같이 써요.</p>
+    <label class="add" for="tp-file" style="display:flex;align-items:center;justify-content:center;cursor:pointer;min-height:50px">+ 약관 PDF 추가 (여러 개 가능)</label>
+    <input id="tp-file" type="file" accept="application/pdf,.pdf" multiple class="hide">
+    <div id="tp-status" class="hint" aria-live="polite"></div>
+    <div id="tp-list" style="margin-top:12px"></div>
+    <p class="hint" style="margin-top:12px">스캔본(사진으로 된 PDF)은 글자를 못 읽어요.</p>
+  </div>
+</div>
+
+<div class="pane" id="apane" role="dialog" aria-modal="true" aria-labelledby="ap-t">
+  <div class="bar2"><button id="ap-back" aria-label="닫기">‹</button><b id="ap-t">설정</b></div>
+  <div class="in">
+    <section class="card" style="margin-bottom:12px"><h2>내 비밀번호 바꾸기</h2>
+      <form class="fm" id="pw-form" novalidate style="border:0;padding:0">
+        <div class="two">
+          <div class="fl"><label for="pw-1">새 비밀번호</label><input id="pw-1" type="password" autocomplete="new-password"><div class="err">6자 이상으로 정해 주세요</div></div>
+          <div class="fl"><label for="pw-2">한 번 더</label><input id="pw-2" type="password" autocomplete="new-password"><div class="err">두 칸이 같지 않아요</div></div>
+        </div>
+        <button class="save" type="submit">비밀번호 바꾸기</button>
+      </form>
+    </section>
+    <div id="ap-admin" class="hide">
+      <section class="card" style="margin-bottom:12px"><h2>AI 사용량 (이번 달)</h2><div id="ap-ai"></div>
+        <div class="fl" style="margin-top:10px"><label for="ap-lim">1인 하루 AI 질문 한도</label><input id="ap-lim" type="number" min="1" max="1000" inputmode="numeric" style="max-width:140px"></div>
+        <p class="hint">빠른 답은 Haiku, "더 자세히"·약관·블로그 글 뼈대는 Sonnet을 써요. 금액은 예상치예요.</p></section>
+      <section class="card" style="margin-bottom:12px"><h2>조직원 계정</h2><div id="ap-list"></div></section>
+      <section class="card" style="margin-bottom:12px"><h2>새 조직원 추가</h2>
+        <form class="fm" id="ap-form" novalidate style="border:0;padding:0">
+          <div class="two">
+            <div class="fl"><label for="ap-name">이름 <i>*</i></label><input id="ap-name" autocomplete="off"><div class="err">이름을 입력해 주세요</div></div>
+            <div class="fl"><label for="ap-id">아이디 <i>*</i></label><input id="ap-id" autocomplete="off" autocapitalize="off" placeholder="영문 소문자·숫자"><div class="err">영문 소문자·숫자 2~20자</div></div>
+          </div>
+          <div class="fl"><label for="ap-pw">임시 비밀번호 <i>*</i></label><input id="ap-pw" autocomplete="off"><div class="err">6자 이상</div><div class="hint">조직원에게 알려주고, 처음 로그인하면 설정에서 본인 비밀번호로 바꾸게 하세요.</div></div>
+          <button class="save" type="submit">계정 만들기</button>
+        </form>
+      </section>
+      <section class="card" style="margin-bottom:12px"><h2>메일 첨부 양식 파일</h2>
+        <p class="hint" style="margin-top:0">설문서, 상품안내서처럼 필요서류 메일에 자주 붙이는 파일이에요. 파일 이름을 양식에 적힌 이름과 같게 올리면 메일 쓸 때 자동으로 첨부돼요.</p>
+        <label class="add" for="ap-form-file" style="display:flex;align-items:center;justify-content:center;cursor:pointer">+ 양식 파일 올리기</label>
+        <input id="ap-form-file" type="file" multiple class="hide">
+        <div id="ap-forms" style="margin-top:8px"></div>
+      </section>
+    </div>
+  </div>
+</div>
+
+<div class="sheet" id="aisheet" role="dialog" aria-modal="true" aria-labelledby="ai-t">
+  <div style="display:flex;justify-content:space-between;align-items:center"><h3 id="ai-t">AI에게 물어보기</h3><button type="button" id="ai-x" aria-label="닫기" style="border:0;background:none;font-size:26px;width:44px;height:44px">×</button></div>
+  <div class="hint">통화 중에 바로 물어보세요. 바로 말할 수 있게 짧게 답해요. <b id="ai-left"></b></div>
+  <div class="seg2" id="ai-mode" role="group" aria-label="질문 방식"><button type="button" data-m="gen" aria-pressed="true">일반 질문</button><button type="button" data-m="terms" aria-pressed="false">약관에서 찾기</button></div>
+  <div id="ai-tinfo" class="aictx hide" style="justify-content:space-between"><span id="ai-tcount"></span><button type="button" id="ai-tmgr" style="border:0;background:none;color:var(--acc);font-weight:800;min-height:36px">약관 보관함</button></div>
+  <label class="aictx hide" id="ai-ctxw"><input type="checkbox" id="ai-ctx" checked><span id="ai-ctxt"></span></label>
+  <div class="chips" id="ai-quick" style="margin-top:10px"></div>
+  <div class="ailog" id="ai-log" aria-live="polite"></div>
+  <form class="aiin" id="ai-form"><textarea id="ai-q" class="mi" placeholder="예: 필라테스 학원 영업배상 보상한도는 보통 얼마로 해요?" aria-label="질문"></textarea><button type="submit">묻기</button></form>
+  <div class="aiext"><span>내 AI 앱으로 묻기</span><button type="button" data-ext="claude">Claude로 열기</button><button type="button" data-ext="gpt">ChatGPT로 열기</button></div>
+  <p class="hint" style="margin-top:6px">고객 이름·연락처·주민번호는 보내지 않아요. 보험료·인수 여부 같은 최종 판단은 보험사 확인이 필요해요.</p>
+</div>
+<div class="toast" id="toast" role="status"></div>
+<div id="busy" class="hide" aria-live="polite"><span></span></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.min.js"></script>
+<script src="config.js?v=1797320438"></script>
+<script src="data.js?v=1797320438"></script>
+<script src="api.js?v=1797320438"></script>
+<script src="app.js?v=1797320438"></script>
+</body>
+</html>
