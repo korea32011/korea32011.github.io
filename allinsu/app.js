@@ -282,9 +282,10 @@ function openL(r, focus) {
   const qs = D.quotes.filter(q => q.case_id === r.id || (r.customer_id && q.customer_id === r.customer_id && !q.case_id));
   $('lp-quotes').innerHTML = qs.length ? `<div class="sec">비교견적</div>${quotesHTML(qs)}` : '';
   const fs = D.files.filter(f => f.case_id === r.id && !f.quote_id && !f.mail_id);
-  $('lp-files').innerHTML = fs.length ? `<div class="sec">보관 파일</div>${fileChips(fs, true)}` : '';
+  $('lp-files').innerHTML = fs.length ? `<div class="sec">보관 파일</div>${fileChips(fs, isAdmin())}` : '';
   $('lp-hist').innerHTML = `<div class="sec">기록</div>${histHTML(D.logs.filter(l => l.case_id === r.id), D.mails.filter(m => m.case_id === r.id))}`;
   renderReplyBox(r);
+  $('lp-del').classList.toggle('hide', !isAdmin());
   $('lpane').classList.add('on'); $('lp-back').focus();
   if (focus === 'reply') setTimeout(() => { const s = $('lp-reply'); if (s) s.scrollIntoView({ block: 'start' }); }, 200);
 }
@@ -327,7 +328,7 @@ $('lp-pdf').addEventListener('change', async () => {
   if (markAuto('lp-exp', o.exp)) got.push('만기일'); else calcExp();
   if (isLong()) { if (markAuto('lp-pay', o.pay)) got.push('납입기간'); if (markAuto('lp-term', o.term)) got.push('보장기간'); }
   const up = await act(() => API.upload(f, { kind: '증권', case_id: curL.id, customer_id: curL.customer_id, owner: curL.owner }));
-  if (up) { D.files.unshift(up); const fs = D.files.filter(x => x.case_id === curL.id && !x.quote_id && !x.mail_id); $('lp-files').innerHTML = `<div class="sec">보관 파일</div>${fileChips(fs, true)}`; }
+  if (up) { D.files.unshift(up); const fs = D.files.filter(x => x.case_id === curL.id && !x.quote_id && !x.mail_id); $('lp-files').innerHTML = `<div class="sec">보관 파일</div>${fileChips(fs, isAdmin())}`; }
   box.innerHTML = got.length ? `<b>${got.join(', ')}</b>을(를) 채웠어요. 파란 칸을 확인하고 저장을 누르세요.${up ? ' 증권 파일도 보관했어요.' : ''}` : `<b>내용을 자동으로 읽지 못했어요.</b> 직접 입력해 주세요.${up ? ' 증권 파일은 보관했어요.' : ''}`;
 });
 function markAuto(id, v) { const el = $(id); if (v === undefined || v === null || v === '') return false; if (el.tagName === 'SELECT' && ![...el.options].some(o => o.value === String(v) || o.text === String(v))) return false; el.value = v; el.classList.add('auto'); el.addEventListener('input', () => el.classList.remove('auto'), { once: true }); return true; }
@@ -752,3 +753,33 @@ let deferred = null;
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferred = e; $('inst').classList.remove('hide'); });
 $('inst').onclick = async () => { if (!deferred) return; deferred.prompt(); await deferred.userChoice; deferred = null; $('inst').classList.add('hide'); };
 if ('serviceWorker' in navigator && !/[?&]demo\b/.test(location.search)) navigator.serviceWorker.register('sw.js').catch(() => { });
+
+/* ---------- 엑셀 백업 ---------- */
+function backupRows() {
+  const cs = myCases().slice().sort((a, b) => (a.received || '').localeCompare(b.received || '') || a.id - b.id);
+  const led = cs.map(r => ({ '접수일': r.received, '작성자': nameOf(r.writer), '업무 담당자': nameOf(r.owner), '진행상황': r.status, '구분': r.kind, '보험종목': r.ins_type || '', '회사명': r.company, '고객 담당자': r.contact || '', '연락처': r.phone || '', '이메일': r.email || '', '요청/문의사항': r.request || '', '증권번호': r.policy_no || '', '보험사': r.insurer || '', '보험사 담당': r.insurer_person || '', '계약일자': r.contract_date || '', '보험료': +r.premium || 0, '갱신만기일': r.expiry || '', '납입기간': r.pay_years || '', '보장기간': r.term || '', '다음 연락일': r.next_contact || '' }));
+  const cus = D.customers.filter(c => isAdmin() || c.owner === ME.id).map(c => ({ '고객명': c.name, '대표자/담당자': c.ceo || '', '연락처': c.phone || '', '이메일': c.email || '', '업종': c.biz || '', '알게 된 경로': c.source || '', '담당자': nameOf(c.owner), '다음 연락일': c.next_contact || '', '메모': c.memo || '', '등록일': kstDate(c.created_at) }));
+  const cname = id => (byId('customers', id) || {}).name || '';
+  const qs = D.quotes.map(q => ({ '날짜': kstDate(q.created_at), '고객': cname(q.customer_id), '담당자': nameOf(q.owner), '비교 결과': (q.rows || []).slice().sort((a, b) => a.p - b.p).map(r => `${r.i} ${r.p}`).join(' / '), '메모': q.memo || '' }));
+  const lg = D.logs.slice().sort((a, b) => (a.created_at || '').localeCompare(b.created_at || '')).map(l => ({ '일시': kstTime(l.created_at), '날짜': kstDate(l.created_at), '고객': cname(l.customer_id) || ((byId('cases', l.case_id) || {}).company || ''), '종류': l.kind, '내용': l.body, '담당자': nameOf(l.owner) }));
+  const ml = D.mails.map(m => ({ '일시': kstTime(m.created_at), '방향': m.direction === 'out' ? '보냄' : '받음', '주소': m.addr || '', '제목': m.subject || '', '상태': m.status || '', '회사': (byId('cases', m.case_id) || {}).company || '' }));
+  const fl = D.files.map(f => ({ '파일명': f.name, '종류': f.kind, '고객': cname(f.customer_id) || ((byId('cases', f.case_id) || {}).company || ''), '올린 날짜': kstDate(f.created_at) }));
+  return { led, cus, qs, lg, ml, fl };
+}
+$('bk-btn').onclick = () => {
+  if (!window.XLSX) { toast('엑셀 도구를 불러오는 중이에요. 잠시 후 다시 눌러 주세요'); return; }
+  const r = backupRows(), wb = XLSX.utils.book_new();
+  const add = (rows, name, w) => { const ws = XLSX.utils.json_to_sheet(rows.length ? rows : [{ '내용': '없음' }]); if (w) ws['!cols'] = w.map(x => ({ wch: x })); XLSX.utils.book_append_sheet(wb, ws, name); };
+  add(r.led, '접수 대장', [11, 8, 9, 8, 9, 16, 18, 12, 14, 22, 36, 16, 10, 10, 11, 11, 11, 8, 8, 11]);
+  add(r.cus, '고객', [18, 14, 14, 22, 12, 12, 9, 11, 30, 11]);
+  add(r.qs, '비교견적', [11, 18, 9, 40, 30]);
+  add(r.lg, '연락 기록', [12, 11, 18, 8, 50, 9]);
+  add(r.ml, '메일', [12, 6, 24, 40, 8, 18]);
+  add(r.fl, '보관 파일 목록', [30, 8, 18, 11]);
+  const fn = `올인슈 업무 백업_${isAdmin() ? '전체' : ME.name}_${today()}.xlsx`;
+  XLSX.writeFile(wb, fn);
+  try { localStorage.setItem('allinsu_bk_' + ME.id, today()); } catch (_) { /* */ }
+  showBkLast(); toast('엑셀 백업을 내려받았어요. 다운로드 폴더를 확인하세요');
+};
+function showBkLast() { let d = null; try { d = localStorage.getItem('allinsu_bk_' + ME.id); } catch (_) { /* */ } $('bk-last').textContent = d ? `이 기기에서 마지막으로 받은 날: ${d}` : '아직 이 기기에서 백업을 받은 적이 없어요.'; }
+$('setBtn').addEventListener('click', showBkLast);

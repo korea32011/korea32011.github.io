@@ -12,7 +12,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="app.css?v=1797320438">
+<link rel="stylesheet" href="app.css?v=1797343781">
 </head>
 <body>
 <header class="top">
@@ -288,6 +288,11 @@
         <button class="save" type="submit">비밀번호 바꾸기</button>
       </form>
     </section>
+    <section class="card" style="margin-bottom:12px"><h2>엑셀로 백업 받기</h2>
+      <p class="hint" style="margin-top:0" id="bk-hint">지금까지 입력한 접수 대장, 고객, 견적, 연락 기록을 엑셀 파일 하나로 내려받아요. 접수 대장 시트는 지금 쓰는 시트와 같은 칸 순서예요. 일주일에 한 번 받아 두면, 혹시 프로그램에 문제가 생겨도 이 파일로 바로 이어서 일할 수 있어요.</p>
+      <button class="save" type="button" id="bk-btn">엑셀 백업 내려받기</button>
+      <p class="hint" id="bk-last"></p>
+    </section>
     <div id="ap-admin" class="hide">
       <section class="card" style="margin-bottom:12px"><h2>AI 사용량 (이번 달)</h2><div id="ap-ai"></div>
         <div class="fl" style="margin-top:10px"><label for="ap-lim">1인 하루 AI 질문 한도</label><input id="ap-lim" type="number" min="1" max="1000" inputmode="numeric" style="max-width:140px"></div>
@@ -329,9 +334,10 @@
 <div id="busy" class="hide" aria-live="polite"><span></span></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.min.js"></script>
-<script src="config.js?v=1797320438"></script>
-<script src="data.js?v=1797320438"></script>
-<script src="api.js?v=1797320438"></script>
-<script src="app.js?v=1797320438"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js" defer></script>
+<script src="config.js?v=1797343781"></script>
+<script src="data.js?v=1797343781"></script>
+<script src="api.js?v=1797343781"></script>
+<script src="app.js?v=1797343781"></script>
 </body>
 </html>
