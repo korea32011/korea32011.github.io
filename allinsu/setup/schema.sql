@@ -252,3 +252,10 @@ create policy s_files_ins on storage.objects for insert to authenticated
 drop policy if exists s_files_del on storage.objects;
 create policy s_files_del on storage.objects for delete to authenticated
   using (bucket_id = 'files' and public.is_admin());
+
+-- 사무실 PC 메일 중계 (2026-12-16)
+alter table mails add column if not exists file_ids jsonb;
+alter table mails add column if not exists label text;
+alter table mails add column if not exists sent_at timestamptz;
+drop policy if exists p_settings_relay_read on settings;
+create policy p_settings_relay_read on settings for select to authenticated using (key = 'relay_seen');

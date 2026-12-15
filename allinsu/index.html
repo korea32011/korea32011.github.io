@@ -12,7 +12,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="app.css?v=1797348942">
+<link rel="stylesheet" href="app.css?v=1797351654">
 </head>
 <body>
 <header class="top">
@@ -20,8 +20,9 @@
     <span class="brand">올인슈</span>
     <span class="who" id="who"></span>
     <button id="inst" class="hide hb2">앱으로 설치</button>
-    <div class="hbtn"><button id="mailChk" title="네이트 받은메일함에서 고객 회신 가져오기">회신 확인</button><button id="setBtn">설정</button><button id="logoutBtn">로그아웃</button></div>
+    <div class="hbtn"><button id="mailChk" title="고객 회신 확인 (사무실 PC가 2분마다 가져와요)">회신 확인</button><button id="setBtn">설정</button><button id="logoutBtn">로그아웃</button></div>
   </div>
+  <div class="relaybar hide" id="relayBar"><span id="relayTxt"></span><button id="relayBtn">보기</button></div>
   <p class="sample hide" id="demoBar">체험 모드예요. 서버에 저장되지 않고, 새로고침하면 처음으로 돌아가요.</p>
 </header>
 
@@ -318,6 +319,13 @@
   </div>
 </div>
 
+<div class="sheet" id="qsheet" role="dialog" aria-modal="true" aria-labelledby="q-t" style="max-height:85vh;overflow-y:auto">
+  <h3 id="q-t">보내지 못한 메일</h3>
+  <p class="hint" id="q-info"></p>
+  <div id="q-list"></div>
+  <div class="acts" style="grid-template-columns:1fr"><button type="button" class="pri" id="q-close">닫기</button></div>
+</div>
+
 <div class="sheet" id="aisheet" role="dialog" aria-modal="true" aria-labelledby="ai-t">
   <div style="display:flex;justify-content:space-between;align-items:center"><h3 id="ai-t">AI에게 물어보기</h3><button type="button" id="ai-x" aria-label="닫기" style="border:0;background:none;font-size:26px;width:44px;height:44px">×</button></div>
   <div class="hint">통화 중에 바로 물어보세요. 바로 말할 수 있게 짧게 답해요. <b id="ai-left"></b></div>
@@ -335,9 +343,9 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js" defer></script>
-<script src="config.js?v=1797348942"></script>
-<script src="data.js?v=1797348942"></script>
-<script src="api.js?v=1797348942"></script>
-<script src="app.js?v=1797348942"></script>
+<script src="config.js?v=1797351654"></script>
+<script src="data.js?v=1797351654"></script>
+<script src="api.js?v=1797351654"></script>
+<script src="app.js?v=1797351654"></script>
 </body>
 </html>

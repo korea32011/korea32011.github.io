@@ -277,3 +277,11 @@ main.wide{max-width:1400px}
 .tl li.mail::before{background:var(--acc)}
 .pc .acts{margin-top:10px}
 @media (max-width:420px){.top .row{gap:8px}.hbtn button{padding:6px 8px;font-size:13px}}
+
+.relaybar{max-width:960px;margin:8px auto 0;padding:10px 14px;border-radius:12px;background:#fff4e5;color:#8a4b00;font-size:14px;display:flex;align-items:center;gap:10px;justify-content:space-between}
+.relaybar.bad{background:#fdecec;color:#a11}
+.relaybar button{border:1px solid currentColor;background:#fff;color:inherit;border-radius:8px;padding:6px 12px;font-size:13px;cursor:pointer;white-space:nowrap}
+.qm{border:1px solid var(--line);border-radius:12px;padding:12px;margin:10px 0}
+.qm .t{font-weight:600;margin-bottom:4px}.qm .s{font-size:13px;color:var(--mute);word-break:break-all}
+.qm .b{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+.qm .b button{border:1px solid var(--line);background:#fff;border-radius:8px;padding:8px 12px;font-size:13px;cursor:pointer}

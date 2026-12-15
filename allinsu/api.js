@@ -27,7 +27,8 @@ function realAPI(cfg) {
     },
     async logout() { await sb.auth.signOut(); uid = null; },
     async changePw(pw) { chk(await sb.auth.updateUser({ password: pw })); },
-    async people() { return chk(await sb.from('profiles').select('*').order('created_at')); },
+    async people() { return chk(await sb.from('profiles').select('*').neq('login', 'relay').order('created_at')); },
+    async mails() { return chk(await sb.from('mails').select('*').order('id', { ascending: false })); },
     async loadAll() {
       const out = {};
       await Promise.all(TABLES.map(async t => { out[t] = chk(await sb.from(t).select('*').order('id', { ascending: false }).limit(10000)); }));
@@ -119,6 +120,7 @@ function demoAPI() {
     async logout() { uid = null; },
     async changePw(pw) { PW[me().login] = pw; },
     async people() { return clone(P); },
+    async mails() { return clone(vis('mails')).sort((x, y) => y.id - x.id); },
     async loadAll() { const o = {}; TABLES.forEach(t => { o[t] = clone(vis(t)).sort((a, b) => b.id - a.id); }); return o; },
     async ins(t, row) { const r = { id: ++seq, owner: uid, created_at: now(), ...row }; if (t === 'cases') r.writer = r.writer || uid; D[t].push(r); return clone(r); },
     async upd(t, id, patch) { const r = D[t].find(x => x.id === id); Object.assign(r, patch, { updated_at: now() }); return clone(r); },
@@ -136,7 +138,7 @@ function demoAPI() {
           if (cs.status === '요청') cs.status = '진행 중'; if (!cs.email) cs.email = b.to;
           await api.ins('logs', { owner: cs.owner, case_id: cs.id, customer_id: cs.customer_id, kind: '메일', body: `${b.label || '메일'} 발송 · ${b.to}` });
         }
-        return { ok: true, mail: m };
+        return { ok: true, mail: m, relay: true };
       }
       if (name === 'mail-check') {
         let added = 0;
@@ -179,7 +181,7 @@ function demoAPI() {
     },
     async aiUsage() { return clone(D.ai_usage); },
     async logExt() { D.ai_usage.push({ id: ++seq, user_id: uid, kind: 'ext', cost: 0, created_at: now() }); },
-    async setting(k) { return D.settings[k] ?? null; },
+    async setting(k) { if (k === 'relay_seen') return { at: new Date().toISOString() }; return D.settings[k] ?? null; },
     async setSetting(k, v) { D.settings[k] = v; },
   };
   return api;

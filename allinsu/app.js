@@ -63,6 +63,7 @@ async function start(me) {
   $('who').textContent = isAdmin() ? `${ME.name} 지점장 · 관리자` : `${ME.name} 설계사`;
   $('boss').classList.toggle('hide', !isAdmin());
   resetForms(); renderAll(); go(location.hash.slice(1) || 'sum');
+  checkRelay(); clearInterval(window.__rt); window.__rt = setInterval(() => { if (!document.hidden) pollMails(); }, 60e3);
 }
 async function reload() { D = await API.loadAll(); renderAll(); }
 function renderAll() { renderSum(); renderToday(); renderLed(); renderCust(); fillDl(); }
@@ -208,7 +209,7 @@ $('sh-s').onclick = async () => {
     if ($('pane').classList.contains('on') && curCust) openCust(byId('customers', curCust.id));
   }, '기록했어요');
 };
-function closeSheets() { ['sheet', 'msheet', 'aisheet'].forEach(id => $(id).classList.remove('on')); $('dim').classList.remove('on'); }
+function closeSheets() { ['sheet', 'msheet', 'aisheet', 'qsheet'].forEach(id => $(id).classList.remove('on')); $('dim').classList.remove('on'); }
 $('dim').onclick = closeSheets;
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closeSheets(); });
 
@@ -265,7 +266,7 @@ function quotesHTML(qs) {
 }
 function histHTML(logs, mails) {
   const ev = [...logs.map(l => ({ t: l.created_at, h: `${esc(l.kind === '연락' ? '연락 · ' : l.kind === '견적' ? '견적 · ' : l.kind === '청구' ? '청구 · ' : '')}${esc(l.body)}`, by: nameOf(l.owner) })),
-    ...mails.filter(m => m.direction === 'out').map(m => ({ t: m.created_at, h: `메일 ${m.status === 'error' ? '<b style="color:var(--warn)">발송 실패</b>' : '발송'} · ${esc(m.subject || '')}`, by: '', cls: 'mail' }))]
+    ...mails.filter(m => m.direction === 'out').map(m => ({ t: m.created_at, h: `메일 ${m.status === 'error' ? '<b style="color:var(--warn)">발송 실패</b>' : m.status === 'queued' ? '<b style="color:var(--warn)">발송 대기</b>' : m.status === 'manual' ? '직접 발송' : '발송'} · ${esc(m.subject || '')}`, by: '', cls: 'mail' }))]
     .sort((a, b) => (b.t || '').localeCompare(a.t || ''));
   return ev.length ? `<ul class="tl">${ev.slice(0, 40).map(e => `<li${e.cls ? ` class="${e.cls}"` : ''}>${e.h}<small>${kstTime(e.t)}${e.by ? ' · ' + esc(e.by) : ''}</small></li>`).join('')}</ul>` : '<p class="empty">아직 기록이 없어요.</p>';
 }
@@ -358,7 +359,66 @@ $('lp-reply').addEventListener('click', async e => {
   if (mo) { const m = byId('mails', +mo.dataset.more); const miss = ((curL.docs_sent || {}).docs || []).filter(x => (m.doc_check || {})[x] === false); openMail(curL, 'more', miss); return; }
   if (dn) { const m = byId('mails', +dn.dataset.mdone); await act(async () => { await API.upd('mails', m.id, { done: true, read: true }); await API.ins('logs', { owner: curL.owner, case_id: curL.id, customer_id: curL.customer_id, kind: '메일', body: '고객 회신 처리 끝 (서류 수령)' }); await reload(); openL(byId('cases', curL.id)); }, '처리 끝으로 표시했어요'); }
 });
-$('mailChk').onclick = () => act(async () => { const r = await API.fn('mail-check', {}); await reload(); toast(r.added ? `고객 회신 ${r.added}건을 가져왔어요` : '새로 온 고객 회신이 없어요'); });
+$('mailChk').onclick = () => act(async () => {
+  const before = replyMails().length; await reload(); const st = await checkRelay(); const n = replyMails().length - before;
+  if (!st.alive) toast('사무실 PC가 꺼져 있어 회신을 가져오지 못하고 있어요' + (st.ago != null ? ` (마지막 연결 ${st.ago}분 전)` : ''));
+  else toast((n > 0 ? `새 고객 회신 ${n}건이 있어요. ` : '새로 온 고객 회신이 없어요. ') + (st.imapAgo != null ? `메일함 확인 ${st.imapAgo}분 전` : ''));
+});
+
+/* ---------- 사무실 PC 메일 중계 상태 ---------- */
+const mineQ = st => D.mails.filter(m => m.direction === 'out' && m.status === st && (isAdmin() || m.owner === ME.id));
+let RELAY = { alive: true };
+async function checkRelay() {
+  let v = null; try { v = await API.setting('relay_seen'); } catch (_) { }
+  const ago = v && v.at ? Math.floor((Date.now() - Date.parse(v.at)) / 60e3) : null;
+  const imapAgo = v && v.imap_at ? Math.floor((Date.now() - Date.parse(v.imap_at)) / 60e3) : null;
+  RELAY = { alive: ago != null && ago < 3, ago, imapAgo, v };
+  const q = mineQ('queued').length, e = mineQ('error').length, bar = $('relayBar');
+  let txt = '', bad = false;
+  if (e) { txt = `메일 ${e}건을 보내지 못했어요.`; bad = true; }
+  if (q && !RELAY.alive) txt = `사무실 PC가 꺼져 있어 메일 ${q}건이 발송 대기 중이에요.` + (e ? ` 실패 ${e}건.` : '');
+  else if (!txt && !RELAY.alive && isAdmin()) txt = '사무실 PC 메일 중계가 꺼져 있어요' + (ago != null ? ` (마지막 연결 ${ago < 120 ? ago + '분' : Math.floor(ago / 60) + '시간'} 전)` : ' (아직 연결 안 됨)') + '. 메일이 나가지 않아요.';
+  $('relayTxt').textContent = txt; bar.classList.toggle('hide', !txt); bar.classList.toggle('bad', bad || (!RELAY.alive && q > 0));
+  $('relayBtn').classList.toggle('hide', !(q || e));
+  return RELAY;
+}
+async function pollMails() {
+  try {
+    const prevQ = new Set(mineQ('queued').map(m => m.id));
+    D.mails = await API.mails();
+    const sent = D.mails.filter(m => prevQ.has(m.id) && m.status === 'sent').length, fail = D.mails.filter(m => prevQ.has(m.id) && m.status === 'error').length;
+    if (sent || fail) { renderAll(); toast(fail ? `메일 ${fail}건을 보내지 못했어요. 위 알림에서 확인해 주세요` : `대기하던 메일 ${sent}건이 발송됐어요`); }
+    await checkRelay();
+  } catch (_) { }
+}
+$('relayBtn').onclick = () => openQueue();
+$('q-close').onclick = () => closeSheets();
+function openQueue() {
+  const list = [...mineQ('error'), ...mineQ('queued')];
+  $('q-info').textContent = RELAY.alive ? '실패한 메일은 "다시 보내기"를 누르거나 네이트에서 직접 보내세요.' : '사무실 PC가 켜지면 대기 메일은 자동으로 나가요. 급하면 "네이트에서 직접 보내기"를 누르세요.';
+  $('q-list').innerHTML = list.length ? list.map(m => `<div class="qm"><div class="t">${m.status === 'error' ? '<b style="color:var(--warn)">실패</b>' : '<b style="color:var(--warn)">대기</b>'} · ${esc((byId('cases', m.case_id) || {}).company || '')} ${esc(m.subject || '')}</div>
+    <div class="s">${esc(m.addr)} · ${kstTime(m.created_at)}${m.file_ids && m.file_ids.length ? ` · 첨부 ${m.file_ids.length}개` : ''}${m.error ? `<br>사유: ${esc(m.error)}` : ''}</div>
+    <div class="b">${m.status === 'error' ? `<button data-q="retry" data-id="${m.id}">다시 보내기</button>` : ''}<button data-q="nate" data-id="${m.id}">네이트에서 직접 보내기</button><button data-q="copy" data-id="${m.id}">본문 복사</button></div></div>`).join('') : '<p class="hint">보내지 못한 메일이 없어요.</p>';
+  $('qsheet').classList.add('on'); $('dim').classList.add('on');
+}
+$('q-list').addEventListener('click', async e => {
+  const b = e.target.closest('button[data-q]'); if (!b) return;
+  const m = D.mails.find(x => x.id === +b.dataset.id); if (!m) return;
+  const txt = `받는 사람: ${m.addr}\n제목: ${m.subject || ''}\n\n${m.body || ''}`;
+  if (b.dataset.q === 'copy') { try { await navigator.clipboard.writeText(txt); toast('받는 사람·제목·본문을 복사했어요'); } catch (_) { toast('복사하지 못했어요'); } return; }
+  if (b.dataset.q === 'retry') { await act(async () => { await API.upd('mails', m.id, { status: 'queued', error: null }); D.mails = await API.mails(); await checkRelay(); openQueue(); }, RELAY.alive ? '다시 보내기를 요청했어요' : '대기 목록에 넣었어요. 사무실 PC가 켜지면 나가요'); return; }
+  if (b.dataset.q === 'nate') {
+    try { await navigator.clipboard.writeText(txt); } catch (_) { }
+    window.open('https://mail.nate.com', '_blank', 'noopener');
+    if (window.confirm('네이트 메일 창을 열었어요. 받는 사람·제목·본문은 복사해 뒀어요 (붙여넣기).' + (m.file_ids && m.file_ids.length ? ` 첨부 ${m.file_ids.length}개는 접수 건에서 내려받아 붙여 주세요.` : '') + '\n\n네이트에서 보낸 뒤 [확인]을 누르면 "직접 발송"으로 기록하고 대기에서 빼요.')) {
+      await act(async () => {
+        await API.upd('mails', m.id, { status: 'manual', error: null });
+        if (m.case_id) await API.ins('logs', { owner: m.owner, case_id: m.case_id, customer_id: m.customer_id, kind: '메일', body: `메일 직접 발송 (네이트에서) · ${m.addr}` });
+        await reload(); await checkRelay(); openQueue();
+      }, '직접 발송으로 기록했어요');
+    }
+  }
+});
 
 /* ---------- 메일 보내기 ---------- */
 let MS = null; // {mode, c, tpl, docsOn:[], att:Set(file id), extra:[file rows]}
@@ -438,7 +498,7 @@ $('ms-done').onclick = async () => {
     return { res, target };
   });
   if (!r) { await reload().catch(() => { }); return; }
-  closeSheets(); await reload(); toast(`${label}을 보냈어요. 대장에 기록했어요`);
+  closeSheets(); await reload(); toast(r.res && r.res.relay === false ? `사무실 PC가 꺼져 있어 ${label}이 대기 중이에요. 켜지면 자동으로 나가요` : `${label} 발송을 요청했어요. 1분 안에 나가요`); checkRelay();
   if (MS.mode !== 'renew' && $('lpane').classList.contains('on')) openL(byId('cases', r.target.id));
 };
 $('ms-manual').onclick = async () => {
