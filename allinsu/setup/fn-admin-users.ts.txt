@@ -1,0 +1,57 @@
+import { createClient } from 'npm:@supabase/supabase-js@2';
+const cors = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+  'Access-Control-Allow-Methods': 'POST, OPTIONS',
+};
+const json = (b: unknown, status = 200) =>
+  new Response(JSON.stringify(b), { status, headers: { ...cors, 'Content-Type': 'application/json' } });
+const svc = () => createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });
+async function who(req: Request) {
+  const db = svc();
+  const jwt = (req.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '');
+  if (!jwt) return { db, me: null };
+  const { data } = await db.auth.getUser(jwt);
+  if (!data?.user) return { db, me: null };
+  const { data: me } = await db.from('profiles').select('*').eq('id', data.user.id).single();
+  return { db, me: me && me.active ? me : null };
+}
+const todayKST = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
+
+const LOGIN = /^[a-z0-9._-]{2,20}$/;
+Deno.serve(async (req) => {
+  if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
+  try {
+    const { db, me } = await who(req);
+    if (!me || me.role !== 'admin') return json({ error: '관리자만 할 수 있어요' }, 403);
+    const b = await req.json();
+    if (b.action === 'create') {
+      const login = String(b.login || '').trim().toLowerCase(), name = String(b.name || '').trim(), pw = String(b.password || '');
+      if (!LOGIN.test(login)) return json({ error: '아이디는 영문 소문자·숫자 2~20자로 정해 주세요' }, 400);
+      if (!name) return json({ error: '이름을 넣어 주세요' }, 400);
+      if (pw.length < 6) return json({ error: '비밀번호는 6자 이상이어야 해요' }, 400);
+      const { data, error } = await db.auth.admin.createUser({ email: `${login}@allinsu.app`, password: pw, email_confirm: true, user_metadata: { login, name } });
+      if (error) return json({ error: /already/i.test(error.message) ? '이미 있는 아이디예요' : error.message }, 400);
+      await db.from('profiles').upsert({ id: data.user.id, login, name, role: b.role === 'admin' ? 'admin' : 'member', active: true });
+      return json({ ok: true, id: data.user.id });
+    }
+    if (b.action === 'reset') {
+      if (String(b.password || '').length < 6) return json({ error: '비밀번호는 6자 이상이어야 해요' }, 400);
+      const { error } = await db.auth.admin.updateUserById(b.id, { password: b.password });
+      return error ? json({ error: error.message }, 400) : json({ ok: true });
+    }
+    if (b.action === 'active') {
+      if (b.id === me.id) return json({ error: '내 계정은 끌 수 없어요' }, 400);
+      await db.from('profiles').update({ active: !!b.active }).eq('id', b.id);
+      await db.auth.admin.updateUserById(b.id, { ban_duration: b.active ? 'none' : '876000h' });
+      return json({ ok: true });
+    }
+    if (b.action === 'rename') {
+      await db.from('profiles').update({ name: String(b.name || '').trim() }).eq('id', b.id);
+      return json({ ok: true });
+    }
+    return json({ error: 'unknown action' }, 400);
+  } catch (e: any) {
+    return json({ error: String(e?.message || e) }, 500);
+  }
+});

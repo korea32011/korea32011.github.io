@@ -1,0 +1,84 @@
+import { createClient } from 'npm:@supabase/supabase-js@2';
+import { ImapFlow } from 'npm:imapflow@1.0.171';
+import PostalMime from 'npm:postal-mime@2.3.2';
+const cors = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+  'Access-Control-Allow-Methods': 'POST, OPTIONS',
+};
+const json = (b: unknown, status = 200) =>
+  new Response(JSON.stringify(b), { status, headers: { ...cors, 'Content-Type': 'application/json' } });
+const svc = () => createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });
+async function who(req: Request) {
+  const db = svc();
+  const jwt = (req.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '');
+  if (!jwt) return { db, me: null };
+  const { data } = await db.auth.getUser(jwt);
+  if (!data?.user) return { db, me: null };
+  const { data: me } = await db.from('profiles').select('*').eq('id', data.user.id).single();
+  return { db, me: me && me.active ? me : null };
+}
+const todayKST = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
+
+const MAX = 15;
+Deno.serve(async (req) => {
+  if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
+  const { db, me } = await who(req);
+  if (!me) return json({ error: '로그인이 필요해요' }, 401);
+  const user = Deno.env.get('NATE_USER'), pass = Deno.env.get('NATE_PASS');
+  if (!user || !pass) return json({ error: '네이트 메일 계정이 아직 설정되지 않았어요 (관리자에게 문의)' }, 503);
+  const client = new ImapFlow({ host: 'imap.nate.com', port: 993, secure: true, auth: { user, pass }, logger: false, socketTimeout: 60000 });
+  let added = 0, scanned = 0;
+  try {
+    // 고객 이메일 → 접수 건 (가장 최근 건)
+    const { data: cs } = await db.from('cases').select('id,owner,customer_id,email,company,status').not('email', 'is', null).order('id', { ascending: false });
+    const byMail = new Map<string, any>();
+    for (const c of cs || []) { const k = String(c.email).trim().toLowerCase(); if (k && !byMail.has(k)) byMail.set(k, c); }
+    const { data: st } = await db.from('settings').select('value').eq('key', 'imap_last_uid').maybeSingle();
+    let last = Number(st?.value?.uid || 0), validity = st?.value?.validity;
+    await client.connect();
+    const lock = await client.getMailboxLock('INBOX');
+    try {
+      const box: any = client.mailbox;
+      if (validity && String(box.uidValidity) !== String(validity)) last = 0;
+      const range = last ? `${last + 1}:*` : { since: new Date(Date.now() - 14 * 864e5) };
+      const cands: any[] = [];
+      for await (const msg of client.fetch(range as any, { uid: true, envelope: true, size: true }, { uid: !!last })) {
+        if (msg.uid <= last) continue;
+        scanned++;
+        const from = (msg.envelope?.from?.[0]?.address || '').toLowerCase();
+        if (byMail.has(from)) cands.push({ uid: msg.uid, from, size: msg.size, mid: msg.envelope?.messageId });
+        if (msg.uid > last) last = msg.uid;
+      }
+      for (const c of cands.slice(-MAX)) {
+        if (c.mid) { const { data: ex } = await db.from('mails').select('id').eq('message_id', c.mid).maybeSingle(); if (ex) continue; }
+        if (c.size > 20 * 1024 * 1024) continue;
+        const full: any = await client.fetchOne(String(c.uid), { source: true }, { uid: true });
+        const em = await PostalMime.parse(full.source);
+        const cs0 = byMail.get(c.from);
+        const { data: m } = await db.from('mails').insert({
+          owner: cs0.owner, case_id: cs0.id, customer_id: cs0.customer_id, direction: 'in', addr: c.from,
+          subject: em.subject || '', body: (em.text || '').slice(0, 20000), message_id: c.mid || `uid-${c.uid}`, status: 'received', read: false, done: false,
+        }).select().single();
+        let i = 0;
+        for (const a of em.attachments || []) {
+          if (a.disposition === 'inline' && !a.filename) continue;
+          const name = a.filename || `첨부${++i}`;
+          const ext = (name.match(/\.([a-z0-9]{1,5})$/i)?.[1] || 'bin').toLowerCase();
+          const path = `${cs0.owner}/mail/${Date.now()}_${Math.random().toString(36).slice(2, 8)}.${ext}`;
+          const content = typeof a.content === 'string' ? new TextEncoder().encode(a.content) : new Uint8Array(a.content);
+          const up = await db.storage.from('files').upload(path, content, { contentType: a.mimeType || 'application/octet-stream' });
+          if (!up.error) await db.from('files').insert({ owner: cs0.owner, case_id: cs0.id, customer_id: cs0.customer_id, mail_id: m?.id, kind: '회신', path, name, size: content.length });
+        }
+        await db.from('logs').insert({ owner: cs0.owner, case_id: cs0.id, customer_id: cs0.customer_id, kind: '메일', body: `고객 회신 도착 · ${em.subject || ''}` });
+        added++;
+      }
+      await db.from('settings').upsert({ key: 'imap_last_uid', value: { uid: last, validity: String(box.uidValidity) } });
+    } finally { lock.release(); }
+    await client.logout();
+    return json({ ok: true, added, scanned });
+  } catch (e: any) {
+    try { await client.logout(); } catch (_) { /* */ }
+    return json({ error: '네이트 메일함을 읽지 못했어요: ' + String(e?.message || e) }, 502);
+  }
+});

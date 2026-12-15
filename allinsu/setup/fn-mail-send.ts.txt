@@ -1,0 +1,71 @@
+import { createClient } from 'npm:@supabase/supabase-js@2';
+import nodemailer from 'npm:nodemailer@6.9.16';
+const cors = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+  'Access-Control-Allow-Methods': 'POST, OPTIONS',
+};
+const json = (b: unknown, status = 200) =>
+  new Response(JSON.stringify(b), { status, headers: { ...cors, 'Content-Type': 'application/json' } });
+const svc = () => createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });
+async function who(req: Request) {
+  const db = svc();
+  const jwt = (req.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '');
+  if (!jwt) return { db, me: null };
+  const { data } = await db.auth.getUser(jwt);
+  if (!data?.user) return { db, me: null };
+  const { data: me } = await db.from('profiles').select('*').eq('id', data.user.id).single();
+  return { db, me: me && me.active ? me : null };
+}
+const todayKST = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
+
+Deno.serve(async (req) => {
+  if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
+  try {
+    const { db, me } = await who(req);
+    if (!me) return json({ error: '로그인이 필요해요' }, 401);
+    const user = Deno.env.get('NATE_USER'), pass = Deno.env.get('NATE_PASS');
+    if (!user || !pass) return json({ error: '네이트 메일 계정이 아직 설정되지 않았어요 (관리자에게 문의)' }, 503);
+    const b = await req.json();
+    const to = String(b.to || '').trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) return json({ error: '받는 사람 이메일 주소를 확인해 주세요' }, 400);
+    let cs: any = null;
+    if (b.case_id) {
+      const { data } = await db.from('cases').select('*').eq('id', b.case_id).single();
+      if (!data || (data.owner !== me.id && me.role !== 'admin')) return json({ error: '이 건에 대한 권한이 없어요' }, 403);
+      cs = data;
+    }
+    // 첨부파일
+    const attachments: any[] = [];
+    if (Array.isArray(b.file_ids) && b.file_ids.length) {
+      const { data: fs } = await db.from('files').select('*').in('id', b.file_ids);
+      for (const f of fs || []) {
+        if (f.kind !== '양식' && f.owner !== me.id && me.role !== 'admin') continue;
+        const { data: blob } = await db.storage.from('files').download(f.path);
+        if (blob) attachments.push({ filename: f.name, content: new Uint8Array(await blob.arrayBuffer()) });
+      }
+    }
+    const tr = nodemailer.createTransport({ host: 'smtp.mail.nate.com', port: 465, secure: true, auth: { user, pass }, connectionTimeout: 15000, greetingTimeout: 15000 });
+    let info: any = null, err = '';
+    try {
+      info = await tr.sendMail({ from: { name: `올인슈 ${me.name}`, address: user }, to, subject: String(b.subject || ''), text: String(b.body || ''), attachments });
+    } catch (e: any) { err = String(e?.message || e); }
+    const row = {
+      owner: cs ? cs.owner : me.id, case_id: cs?.id ?? null, customer_id: cs?.customer_id ?? b.customer_id ?? null,
+      direction: 'out', addr: to, subject: b.subject, body: b.body, docs: b.docs || null,
+      message_id: info?.messageId || null, status: err ? 'error' : 'sent', error: err || null, read: true,
+    };
+    const { data: m } = await db.from('mails').insert(row).select().single();
+    if (err) return json({ error: '메일을 보내지 못했어요: ' + err, mail: m }, 502);
+    if (cs) {
+      const patch: any = { docs_sent: { at: new Date().toISOString(), docs: b.docs || [], files: attachments.map((a) => a.filename), mail_id: m?.id } };
+      if (cs.status === '요청') patch.status = '진행 중';
+      if (!cs.email) patch.email = to;
+      await db.from('cases').update(patch).eq('id', cs.id);
+      await db.from('logs').insert({ owner: cs.owner, case_id: cs.id, customer_id: cs.customer_id, kind: '메일', body: `${b.label || '메일'} 발송 · ${to}${attachments.length ? ` · 첨부 ${attachments.length}개` : ''}` });
+    }
+    return json({ ok: true, mail: m });
+  } catch (e: any) {
+    return json({ error: String(e?.message || e) }, 500);
+  }
+});

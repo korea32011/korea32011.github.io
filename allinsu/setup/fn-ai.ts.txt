@@ -1,0 +1,58 @@
+import { createClient } from 'npm:@supabase/supabase-js@2';
+const cors = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+  'Access-Control-Allow-Methods': 'POST, OPTIONS',
+};
+const json = (b: unknown, status = 200) =>
+  new Response(JSON.stringify(b), { status, headers: { ...cors, 'Content-Type': 'application/json' } });
+const svc = () => createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });
+async function who(req: Request) {
+  const db = svc();
+  const jwt = (req.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '');
+  if (!jwt) return { db, me: null };
+  const { data } = await db.auth.getUser(jwt);
+  if (!data?.user) return { db, me: null };
+  const { data: me } = await db.from('profiles').select('*').eq('id', data.user.id).single();
+  return { db, me: me && me.active ? me : null };
+}
+const todayKST = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
+
+const MODELS: Record<string, { id: string; pin: number; pout: number; max: number }> = {
+  fast: { id: 'claude-haiku-5-5', pin: 0.10, pout: 0.50, max: 700 },
+  deep: { id: 'claude-sonnet-5-5', pin: 2, pout: 10, max: 1000 },
+  terms: { id: 'claude-sonnet-5-5', pin: 2, pout: 10, max: 900 },
+  blog: { id: 'claude-sonnet-5-5', pin: 2, pout: 10, max: 1600 },
+};
+Deno.serve(async (req) => {
+  if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
+  try {
+    const { db, me } = await who(req);
+    if (!me) return json({ error: '로그인이 필요해요' }, 401);
+    const key = Deno.env.get('ANTHROPIC_API_KEY');
+    if (!key) return json({ error: 'AI 키가 아직 설정되지 않았어요 (관리자에게 문의)' }, 503);
+    const b = await req.json();
+    const mode = MODELS[b.mode] ? b.mode : 'fast';
+    const m = MODELS[mode];
+    const { data: lim } = await db.from('settings').select('value').eq('key', 'ai_limit').maybeSingle();
+    const limit = Number(lim?.value ?? 100);
+    const since = new Date(`${todayKST()}T00:00:00+09:00`).toISOString();
+    const { count } = await db.from('ai_usage').select('id', { count: 'exact', head: true }).eq('user_id', me.id).neq('kind', 'ext').gte('created_at', since);
+    if ((count ?? 0) >= limit) return json({ error: `오늘 AI 질문 ${limit}번을 다 썼어요. 내일 다시 쓸 수 있어요`, left: 0 }, 429);
+    const messages = Array.isArray(b.messages) && b.messages.length ? b.messages.slice(-12).map((x: any) => ({ role: x.role === 'assistant' ? 'assistant' : 'user', content: String(x.content).slice(0, 20000) })) : [{ role: 'user', content: String(b.prompt || '').slice(0, 30000) }];
+    const r = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
+      body: JSON.stringify({ model: m.id, max_tokens: m.max, system: String(b.system || '').slice(0, 6000) || undefined, messages }),
+    });
+    const d = await r.json();
+    if (!r.ok) return json({ error: 'AI 응답 오류: ' + (d?.error?.message || r.status) }, 502);
+    const text = (d.content || []).filter((c: any) => c.type === 'text').map((c: any) => c.text).join('');
+    const tin = d.usage?.input_tokens || 0, tout = d.usage?.output_tokens || 0;
+    const cost = (tin * m.pin + tout * m.pout) / 1e6;
+    await db.from('ai_usage').insert({ user_id: me.id, kind: mode, tin, tout, cost });
+    return json({ text, left: limit - (count ?? 0) - 1 });
+  } catch (e: any) {
+    return json({ error: String(e?.message || e) }, 500);
+  }
+});
