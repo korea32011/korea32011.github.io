@@ -93,7 +93,12 @@ function stats(key, rows) {
   const ren = rows.filter(r => r.kind === '갱신' && monthKey(r.received) === key && r.status !== '취소');
   return { newN: k('신규').length, newP: sumP(k('신규')), renN: k('갱신').length, renP: sumP(k('갱신')), lgN: k('장기재물').length, lgP: sumP(k('장기재물')), ibN: k('장기인보험').length, ibP: sumP(k('장기인보험')), due: ren.length, renDone: ren.filter(r => r.status === '완료').length, ropen: ren.filter(r => r.status === '요청' || r.status === '진행 중').length, rhold: ren.filter(r => r.status === '보류').length };
 }
-const myCases = () => isAdmin() ? D.cases : D.cases.filter(c => c.owner === ME.id);
+const inTeam = (c, uid) => Array.isArray(c && c.team) && c.team.some(t => t.id === (uid || ME.id));
+const mineC = c => c.owner === ME.id || inTeam(c);
+const caseMine = id => { const c = byId('cases', id); return !!c && mineC(c); };
+const ownerShare = c => Math.max(0, 100 - (Array.isArray(c.team) ? c.team.reduce((a, t) => a + (+t.share || 0), 0) : 0));
+const teamNames = c => (Array.isArray(c.team) ? c.team : []).map(t => nameOf(t.id)).join(', ');
+const myCases = () => isAdmin() ? D.cases : D.cases.filter(mineC);
 const dl = (a, b) => { if (b == null) return ''; const d = a - b; return d === 0 ? '<span>지난달과 같음</span>' : `<span class="${d > 0 ? 'up' : 'dn'}">지난달보다 ${d > 0 ? '+' : ''}${d}건</span>`; };
 function renderSum() {
   const ms = months(), i = ms.indexOf(mk), rows = myCases(), d = stats(mk, rows), p = i > 0 ? stats(ms[i - 1], rows) : null, [y, m] = mk.split('-').map(Number);
@@ -113,7 +118,7 @@ function renderSum() {
   $('ptabs').innerHTML = OPEN.map(k => `<button data-k="${k}" aria-pressed="${k === ptab}">${k} ${oc(k)}</button>`).join('');
   const list = open.filter(r => r.status === ptab);
   $('plist').innerHTML = list.length ? list.map(r => `<div class="item" data-lid="${r.id}" style="cursor:pointer"><b>${esc(r.company)}</b><span class="meta">${md(r.received)} 접수 · ${esc(r.kind)} · ${esc(r.ins_type)}${r.request ? ' · ' + esc(r.request) : ''}</span><span class="when">${isAdmin() ? esc(nameOf(r.owner)) : md(r.received)}</span></div>`).join('') : `<p class="empty">${esc(ptab)} 상태인 건이 없어요.</p>`;
-  if (isAdmin()) $('btab').innerHTML = activePeople().map(pp => { const rs = D.cases.filter(r => r.owner === pp.id), st = stats(mk, rs), op = rs.filter(r => OPEN.includes(r.status)).length; return `<tr><td>${esc(pp.name)}</td><td class="num">${st.newN}</td><td class="num">${st.renN}</td><td class="num">${st.lgN}</td><td class="num">${st.ibN}</td><td class="num">${won(st.newP + st.renP)}</td><td class="num">${op}건</td></tr>`; }).join('');
+  if (isAdmin()) $('btab').innerHTML = activePeople().map(pp => { const rs = D.cases.filter(r => r.owner === pp.id || inTeam(r, pp.id)).map(r => { const w = (r.owner === pp.id ? ownerShare(r) : +((r.team || []).find(t => t.id === pp.id) || {}).share || 0) / 100; return w === 1 ? r : { ...r, premium: Math.round((+r.premium || 0) * w) }; }), st = stats(mk, rs), op = rs.filter(r => OPEN.includes(r.status)).length; return `<tr><td>${esc(pp.name)}</td><td class="num">${st.newN}</td><td class="num">${st.renN}</td><td class="num">${st.lgN}</td><td class="num">${st.ibN}</td><td class="num">${won(st.newP + st.renP)}</td><td class="num">${op}건</td></tr>`; }).join('');
 }
 $('prev').onclick = () => { const ms = months(); mk = ms[ms.indexOf(mk) - 1]; renderSum(); };
 $('next').onclick = () => { const ms = months(); mk = ms[ms.indexOf(mk) + 1]; renderSum(); };
@@ -129,7 +134,7 @@ const hasRenewal = c => D.cases.some(x => x.renew_of === c.id && x.status !== '�
 const contactedToday = caseId => D.logs.find(l => l.case_id === caseId && l.kind === '연락' && kstDate(l.created_at) === today());
 function todayItems() {
   const t = today(), items = [], seen = new Set();
-  for (const c of D.cases.filter(c => c.owner === ME.id)) {
+  for (const c of D.cases.filter(mineC)) {
     let k = null, why = '';
     if (c.status === '요청') { k = 'new'; why = `${md(c.received)} 접수${c.request ? ' · ' + c.request : ''}`; }
     else if (OPEN.includes(c.status) && c.next_contact && c.next_contact <= t) { k = c.next_contact < t ? 'late' : 'fu'; why = `다음 연락일 ${md(c.next_contact)}${c.request ? ' · ' + c.request : ''}`; }
@@ -154,7 +159,7 @@ function msg(x) {
   if (x.k === 'new') return h + `문의 주신 ${c.ins_type} 건으로 연락드렸습니다.\n여러 보험사로 비교 견적을 내드리려고 하는데, 필요한 내용 몇 가지만 확인되면 바로 정리해서 보내드릴게요. 통화 편하신 시간 알려주세요.`;
   return h + `${c.ins_type ? '문의 주신 ' + c.ins_type + ' 건으로 ' : ''}연락드렸습니다. 통화 편하신 시간 알려주세요.`;
 }
-const replyMails = () => D.mails.filter(m => m.direction === 'in' && !m.done && (isAdmin() || m.owner === ME.id));
+const replyMails = () => D.mails.filter(m => m.direction === 'in' && !m.done && (isAdmin() || m.owner === ME.id || (m.case_id && caseMine(m.case_id))));
 function renderToday() {
   const TT = todayItems();
   const n = TT.length, d = TT.filter(itemDone).length, nw = TT.filter(x => x.k === 'new' && !itemDone(x)).length, d7 = TT.filter(x => x.k === 'd7' && !itemDone(x)).length, late = TT.filter(x => (x.k === 'late' || x.k === 'exp') && !itemDone(x)).length;
@@ -239,7 +244,7 @@ function renderLed() {
   if (!list.length) { $('lbody').innerHTML = '<p class="empty">조건에 맞는 접수 건이 없어요. 새 문의는 기록 → 문의 접수에서 넣어요.</p>'; return; }
   const prem = r => LONGK.includes(r.kind) ? `월 ${won(r.premium)}` : r.premium ? won(r.premium) : '';
   if (wideMQ.matches) {
-    $('lbody').innerHTML = `<div class="scroll"><table class="ltab"><thead><tr><th>접수일</th><th>작성자</th><th>업무 담당자</th><th>진행상황</th><th>구분</th><th>보험종목</th><th>회사/담당자</th><th>연락처</th><th>이메일</th><th>요청/문의사항</th><th>증권번호</th><th>보험사</th><th>계약일자</th><th>보험료</th><th>갱신만기일</th></tr></thead><tbody>${list.map(r => `<tr class="click" data-lid="${r.id}"><td class="num">${md(r.received)}</td><td>${esc(nameOf(r.writer))}</td><td>${esc(nameOf(r.owner))}</td><td><span class="${stc(r.status)}">${esc(r.status)}</span>${hasReply(r) ? '<span class="rdot">회신</span>' : ''}</td><td>${esc(r.kind)}</td><td>${esc(r.ins_type)}</td><td class="co">${esc(r.company)}${r.contact ? ' / ' + esc(r.contact) : ''}</td><td class="num">${esc(r.phone)}</td><td>${esc(r.email)}</td><td class="req">${esc(r.request)}</td><td class="num">${esc(r.policy_no)}</td><td>${esc(r.insurer)}</td><td class="num">${esc(r.contract_date || '')}</td><td class="num r">${prem(r)}</td><td class="num">${esc(r.expiry || '')}</td></tr>`).join('')}</tbody></table></div>`;
+    $('lbody').innerHTML = `<div class="scroll"><table class="ltab"><thead><tr><th>접수일</th><th>작성자</th><th>업무 담당자</th><th>진행상황</th><th>구분</th><th>보험종목</th><th>회사/담당자</th><th>연락처</th><th>이메일</th><th>요청/문의사항</th><th>증권번호</th><th>보험사</th><th>계약일자</th><th>보험료</th><th>갱신만기일</th></tr></thead><tbody>${list.map(r => `<tr class="click" data-lid="${r.id}"><td class="num">${md(r.received)}</td><td>${esc(nameOf(r.writer))}</td><td>${esc(nameOf(r.owner))}${r.team && r.team.length ? `<span class="tm" title="공동 담당: ${esc(teamNames(r))}">+${r.team.length}</span>` : ''}</td><td><span class="${stc(r.status)}">${esc(r.status)}</span>${hasReply(r) ? '<span class="rdot">회신</span>' : ''}</td><td>${esc(r.kind)}</td><td>${esc(r.ins_type)}</td><td class="co">${esc(r.company)}${r.contact ? ' / ' + esc(r.contact) : ''}</td><td class="num">${esc(r.phone)}</td><td>${esc(r.email)}</td><td class="req">${esc(r.request)}</td><td class="num">${esc(r.policy_no)}</td><td>${esc(r.insurer)}</td><td class="num">${esc(r.contract_date || '')}</td><td class="num r">${prem(r)}</td><td class="num">${esc(r.expiry || '')}</td></tr>`).join('')}</tbody></table></div>`;
   } else {
     $('lbody').innerHTML = list.map(r => `<button class="lrow" data-lid="${r.id}"><div class="t"><span class="${stc(r.status)}">${esc(r.status)}</span>${hasReply(r) ? '<span class="rdot">회신 도착</span>' : ''}<b>${esc(r.company)}</b><span class="kd">${esc(r.kind)} · ${esc(r.ins_type)}</span></div><div class="m">${md(r.received)} 접수 · 작성 ${esc(nameOf(r.writer))} · 담당 ${esc(nameOf(r.owner))}${r.phone ? ' · ' + esc(r.phone) : ''}</div>${r.request ? `<div class="q">${esc(r.request)}</div>` : ''}${r.status === '완료' ? `<div class="m">${esc(r.insurer)} · ${prem(r)}${r.expiry ? ' · 만기 ' + esc(r.expiry) : ''}</div>` : ''}</button>`).join('');
   }
@@ -282,8 +287,9 @@ function openL(r, focus) {
   $('lp-pdf-r').classList.add('hide'); $('lp-form').querySelectorAll('.auto').forEach(x => x.classList.remove('auto')); $('lp-form').querySelectorAll('.fl.bad').forEach(x => x.classList.remove('bad'));
   const qs = D.quotes.filter(q => q.case_id === r.id || (r.customer_id && q.customer_id === r.customer_id && !q.case_id));
   $('lp-quotes').innerHTML = qs.length ? `<div class="sec">비교견적</div>${quotesHTML(qs)}` : '';
-  const fs = D.files.filter(f => f.case_id === r.id && !f.quote_id && !f.mail_id);
-  $('lp-files').innerHTML = fs.length ? `<div class="sec">보관 파일</div>${fileChips(fs, isAdmin())}` : '';
+  renderLpFiles(r);
+  LT = (Array.isArray(r.team) ? r.team : []).map(t => ({ id: t.id, share: +t.share || 0 })); renderTeam(r);
+  $('lp-tmemo').value = r.team_memo || '';
   $('lp-hist').innerHTML = `<div class="sec">기록</div>${histHTML(D.logs.filter(l => l.case_id === r.id), D.mails.filter(m => m.case_id === r.id))}`;
   renderReplyBox(r);
   $('lp-del').classList.toggle('hide', !isAdmin());
@@ -291,6 +297,35 @@ function openL(r, focus) {
   if (focus === 'reply') setTimeout(() => { const s = $('lp-reply'); if (s) s.scrollIntoView({ block: 'start' }); }, 200);
 }
 $('lp-back').onclick = () => $('lpane').classList.remove('on');
+/* ---------- 공동 담당 (협업) ---------- */
+let LT = [];
+function renderTeam(r) {
+  const canEdit = isAdmin() || r.owner === ME.id, own = $('lp-own').value || r.owner;
+  const others = activePeople().filter(p => p.id !== own && !LT.some(t => t.id === p.id));
+  $('lp-team').innerHTML = `<div class="tmrow"><b>${esc(nameOf(own))}</b><span class="kd">주 담당</span><span class="num tmpct">${Math.max(0, 100 - LT.reduce((a, t) => a + (+t.share || 0), 0))}%</span></div>` +
+    LT.map((t, i) => `<div class="tmrow"><b>${esc(nameOf(t.id))}</b><span class="kd">공동</span>${canEdit ? `<input class="tmin" data-ti="${i}" inputmode="numeric" value="${t.share}" aria-label="${esc(nameOf(t.id))} 배분 %"><span>%</span><button type="button" class="x" data-tdel="${i}" aria-label="빼기">×</button>` : `<span class="num tmpct">${t.share}%</span>`}</div>`).join('') +
+    (canEdit && others.length ? `<div class="tmadd"><select id="lp-tsel"><option value="">+ 공동 담당자 추가</option>${others.map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join('')}</select></div>` : '') +
+    (canEdit ? '' : '<div class="hint">공동 담당자는 이 건을 같이 보고 고칠 수 있어요. 배분은 주 담당자나 지점장이 정해요.</div>');
+  const sel = $('lp-tsel'); if (sel) sel.onchange = () => { if (!sel.value) return; LT.push({ id: sel.value, share: 0 }); renderTeam(r); };
+}
+$('lp-team').addEventListener('input', e => { const i = e.target.dataset.ti; if (i == null) return; LT[+i].share = +e.target.value.replace(/[^\d]/g, '') || 0; const p = document.querySelector('#lp-team .tmpct'); if (p) p.textContent = Math.max(0, 100 - LT.reduce((a, t) => a + (+t.share || 0), 0)) + '%'; });
+$('lp-team').addEventListener('click', e => { const d = e.target.closest('[data-tdel]'); if (!d) return; LT.splice(+d.dataset.tdel, 1); renderTeam(curL); });
+$('lp-own').addEventListener('change', () => { LT = LT.filter(t => t.id !== $('lp-own').value); renderTeam(curL); });
+
+/* ---------- 증권·계약 서류 보관 ---------- */
+function renderLpFiles(r) {
+  const pol = D.files.filter(f => f.case_id === r.id && f.kind === '증권');
+  const etc = D.files.filter(f => f.case_id === r.id && f.kind !== '증권' && !f.quote_id && !f.mail_id);
+  $('lp-polfiles').innerHTML = pol.length ? pol.map(f => `<div class="pfrow"><span>📄 ${esc(f.name)}<small>${kstDate(f.created_at)} · ${esc(nameOf(f.owner))}</small></span><button type="button" data-fid="${f.id}">열기</button><button type="button" data-fdl="${f.id}">내려받기</button>${isAdmin() ? `<button type="button" class="x" data-fdel="${f.id}" aria-label="${esc(f.name)} 지우기">×</button>` : ''}</div>`).join('') : '<p class="hint" style="margin:4px 0 0">아직 보관한 증권이 없어요.</p>';
+  $('lp-files').innerHTML = etc.length ? `<div class="sec">보관 파일</div>${fileChips(etc, isAdmin())}` : '';
+}
+async function dlFile(f) { try { const u = await API.url(f.path, f.name); const a = document.createElement('a'); a.href = u; a.download = f.name; a.rel = 'noopener'; document.body.appendChild(a); a.click(); a.remove(); } catch (e) { toast('내려받지 못했어요: ' + e.message); } }
+document.addEventListener('click', e => { const d = e.target.closest('[data-fdl]'); if (d) dlFile(byId('files', +d.dataset.fdl)); });
+$('lp-polup').onchange = async () => {
+  const fs = [...$('lp-polup').files]; $('lp-polup').value = ''; if (!fs.length) return; const r = curL;
+  await act(async () => { for (const f of fs) { const up = await API.upload(f, { kind: '증권', case_id: r.id, customer_id: r.customer_id, owner: r.owner }); if (up) D.files.unshift(up); } renderLpFiles(r); }, `증권·계약 서류 ${fs.length}개를 보관했어요`);
+};
+
 $('lpane').addEventListener('click', e => { const f = e.target.closest('[data-fid]'); if (f) { openFile(byId('files', +f.dataset.fid)); return; } const d = e.target.closest('[data-fdel]'); if (d) { const fl = byId('files', +d.dataset.fdel); if (confirmDel(fl.name)) act(async () => { await API.removeFile(fl); await reload(); openL(byId('cases', curL.id)); }, '파일을 지웠어요'); } });
 const confirmDel = name => { const ok = window.prompt(`"${name}"을(를) 지우려면 "삭제"라고 입력하세요`); return ok && ok.trim() === '삭제'; };
 $('lp-form').onsubmit = async e => {
@@ -305,6 +340,9 @@ $('lp-form').onsubmit = async e => {
   const was = r.status;
   const patch = { status: st, kind, ins_type: $('lp-type').value.trim(), company: $('lp-co').value.trim() || r.company, contact: $('lp-pic').value.trim(), phone: $('lp-tel').value.trim(), email: $('lp-mail').value.trim(), request: $('lp-req').value.trim(), insurer: $('lp-ins').value || null, insurer_person: $('lp-insp').value.trim(), policy_no: $('lp-pol').value.trim(), premium: p, contract_date: $('lp-ctr').value || null, expiry: $('lp-exp').value || null, pay_years: $('lp-pay').value || null, term: $('lp-term').value || null, next_contact: $('lp-next').value || null };
   if (isAdmin()) patch.owner = $('lp-own').value;
+  if (isAdmin() || r.owner === ME.id) { const own = patch.owner || r.owner; patch.team = LT.filter(t => t.id && t.id !== own).map(t => ({ id: t.id, share: Math.max(0, Math.min(100, +t.share || 0)) })); if (patch.team.reduce((a, t) => a + t.share, 0) > 100) { toast('공동 담당 배분이 100%를 넘어요'); return; } }
+  patch.team_memo = $('lp-tmemo').value.trim() || null;
+  if (pii(patch.team_memo || '')) { toast('협업 메모에 주민번호·계좌번호로 보이는 숫자가 있어요'); return; }
   if (st === '완료') patch.next_contact = null;
   await act(async () => {
     await API.upd('cases', r.id, patch);
@@ -329,7 +367,7 @@ $('lp-pdf').addEventListener('change', async () => {
   if (markAuto('lp-exp', o.exp)) got.push('만기일'); else calcExp();
   if (isLong()) { if (markAuto('lp-pay', o.pay)) got.push('납입기간'); if (markAuto('lp-term', o.term)) got.push('보장기간'); }
   const up = await act(() => API.upload(f, { kind: '증권', case_id: curL.id, customer_id: curL.customer_id, owner: curL.owner }));
-  if (up) { D.files.unshift(up); const fs = D.files.filter(x => x.case_id === curL.id && !x.quote_id && !x.mail_id); $('lp-files').innerHTML = `<div class="sec">보관 파일</div>${fileChips(fs, isAdmin())}`; }
+  if (up) { D.files.unshift(up); renderLpFiles(curL); }
   box.innerHTML = got.length ? `<b>${got.join(', ')}</b>을(를) 채웠어요. 파란 칸을 확인하고 저장을 누르세요.${up ? ' 증권 파일도 보관했어요.' : ''}` : `<b>내용을 자동으로 읽지 못했어요.</b> 직접 입력해 주세요.${up ? ' 증권 파일은 보관했어요.' : ''}`;
 });
 function markAuto(id, v) { const el = $(id); if (v === undefined || v === null || v === '') return false; if (el.tagName === 'SELECT' && ![...el.options].some(o => o.value === String(v) || o.text === String(v))) return false; el.value = v; el.classList.add('auto'); el.addEventListener('input', () => el.classList.remove('auto'), { once: true }); return true; }
@@ -547,7 +585,7 @@ $('clist').onclick = e => { const b = e.target.closest('[data-cid]'); if (b) ope
 $('p-back').onclick = () => { $('pane').classList.remove('on'); curCust = null; };
 function openCust(cu) {
   if (!cu) return; curCust = cu; const i = custInfo(cu); $('p-name').textContent = cu.name;
-  const qs = D.quotes.filter(q => q.customer_id === cu.id), fs = D.files.filter(f => f.customer_id === cu.id && f.kind !== '회신' && !f.quote_id);
+  const qs = D.quotes.filter(q => q.customer_id === cu.id), fs = D.files.filter(f => f.customer_id === cu.id && f.kind !== '회신' && f.kind !== '증권' && !f.quote_id), pol = D.files.filter(f => f.customer_id === cu.id && f.kind === '증권');
   $('p-body').innerHTML = `<div class="acts" style="margin:0 0 14px">${cu.phone ? `<a href="tel:${esc(cu.phone)}">전화<small class="num">${esc(cu.phone)}</small></a>` : '<button disabled>전화번호 없음</button>'}<button id="p-new">새 문의 접수</button><button class="pri" id="p-rec">결과 기록</button></div>
  <section class="card"><h2>기본 정보</h2><form class="fm" id="p-form" novalidate style="border:0;padding:0">
   <div class="two"><div class="fl"><label for="p-nm">고객명</label><input id="p-nm" value="${esc(cu.name)}"></div><div class="fl"><label for="p-ceo">대표자/담당자</label><input id="p-ceo" value="${esc(cu.ceo || '')}"></div></div>
@@ -558,6 +596,7 @@ function openCust(cu) {
   <button class="save" type="submit">고객 정보 저장</button></form></section>
  <section class="card" style="margin-top:12px"><h2>계약·접수 ${i.cs.length}건</h2>${i.cs.length ? i.cs.sort((a, b) => (b.received || '').localeCompare(a.received || '')).map(c => `<button class="lrow" data-open="${c.id}" style="margin-top:8px"><div class="t"><span class="${stc(c.status)}">${esc(c.status)}</span><b>${esc(c.kind)} · ${esc(c.ins_type || '')}</b></div><div class="m">${md(c.received)} 접수${c.insurer ? ' · ' + esc(c.insurer) : ''}${c.premium ? ' · ' + (LONGK.includes(c.kind) ? '월 ' : '연 ') + won(c.premium) : ''}${c.expiry ? ' · 만기 ' + esc(c.expiry) : ''}</div></button>`).join('') : '<p class="empty">접수 건이 없어요.</p>'}</section>
  ${qs.length ? `<section class="card" style="margin-top:12px"><h2>비교견적</h2>${quotesHTML(qs)}</section>` : ''}
+ ${pol.length ? `<section class="card" style="margin-top:12px"><h2>증권·계약 서류 ${pol.length}개</h2>${pol.map(f => `<div class="pfrow"><span>📄 ${esc(f.name)}<small>${kstDate(f.created_at)}${f.case_id ? ' · ' + esc(((byId('cases', f.case_id) || {}).ins_type) || '') : ''}</small></span><button type="button" data-fid="${f.id}">열기</button><button type="button" data-fdl="${f.id}">내려받기</button></div>`).join('')}</section>` : ''}
  ${fs.length ? `<section class="card" style="margin-top:12px"><h2>보관 파일</h2>${fileChips(fs)}</section>` : ''}
  <section class="card" style="margin-top:12px"><h2>연락 이력</h2>${histHTML(D.logs.filter(l => l.customer_id === cu.id), D.mails.filter(m => m.customer_id === cu.id))}</section>`;
   $('pane').classList.add('on'); $('p-back').focus();
@@ -837,7 +876,7 @@ if ('serviceWorker' in navigator && !/[?&]demo\b/.test(location.search)) navigat
 /* ---------- 엑셀 백업 ---------- */
 function backupRows() {
   const cs = myCases().slice().sort((a, b) => (a.received || '').localeCompare(b.received || '') || a.id - b.id);
-  const led = cs.map(r => ({ '접수일': r.received, '작성자': nameOf(r.writer), '업무 담당자': nameOf(r.owner), '진행상황': r.status, '구분': r.kind, '보험종목': r.ins_type || '', '회사명': r.company, '고객 담당자': r.contact || '', '연락처': r.phone || '', '이메일': r.email || '', '요청/문의사항': r.request || '', '증권번호': r.policy_no || '', '보험사': r.insurer || '', '보험사 담당': r.insurer_person || '', '계약일자': r.contract_date || '', '보험료': +r.premium || 0, '갱신만기일': r.expiry || '', '납입기간': r.pay_years || '', '보장기간': r.term || '', '다음 연락일': r.next_contact || '' }));
+  const led = cs.map(r => ({ '접수일': r.received, '작성자': nameOf(r.writer), '업무 담당자': nameOf(r.owner), '진행상황': r.status, '구분': r.kind, '보험종목': r.ins_type || '', '회사명': r.company, '고객 담당자': r.contact || '', '연락처': r.phone || '', '이메일': r.email || '', '요청/문의사항': r.request || '', '증권번호': r.policy_no || '', '보험사': r.insurer || '', '보험사 담당': r.insurer_person || '', '계약일자': r.contract_date || '', '보험료': +r.premium || 0, '갱신만기일': r.expiry || '', '납입기간': r.pay_years || '', '보장기간': r.term || '', '다음 연락일': r.next_contact || '', '공동 담당': (r.team || []).map(t => nameOf(t.id) + ' ' + (t.share || 0) + '%').join(', '), '협업 메모': r.team_memo || '' }));
   const cus = D.customers.filter(c => isAdmin() || c.owner === ME.id).map(c => ({ '고객명': c.name, '대표자/담당자': c.ceo || '', '연락처': c.phone || '', '이메일': c.email || '', '업종': c.biz || '', '알게 된 경로': c.source || '', '담당자': nameOf(c.owner), '다음 연락일': c.next_contact || '', '메모': c.memo || '', '등록일': kstDate(c.created_at) }));
   const cname = id => (byId('customers', id) || {}).name || '';
   const qs = D.quotes.map(q => ({ '날짜': kstDate(q.created_at), '고객': cname(q.customer_id), '담당자': nameOf(q.owner), '비교 결과': (q.rows || []).slice().sort((a, b) => a.p - b.p).map(r => `${r.i} ${r.p}`).join(' / '), '메모': q.memo || '' }));

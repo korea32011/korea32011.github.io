@@ -40,13 +40,13 @@ function realAPI(cfg) {
     async del(t, id) { chk(await sb.from(t).delete().eq('id', id)); },
     async upload(file, meta) {
       const ext = ((file.name || '').match(/\.([a-z0-9]{1,6})$/i) || [, 'bin'])[1].toLowerCase();
-      const folder = meta.kind === '양식' ? 'forms' : (meta.owner || uid);
+      const folder = meta.kind === '양식' ? 'forms' : uid;
       const path = `${folder}/${Date.now()}_${Math.random().toString(36).slice(2, 8)}.${ext}`;
       chk(await sb.storage.from('files').upload(path, file, { contentType: file.type || 'application/octet-stream' }));
       return api.ins('files', { ...meta, owner: meta.owner || uid, path, name: file.name, size: file.size });
     },
     async removeFile(f) { await sb.storage.from('files').remove([f.path]); await api.del('files', f.id); },
-    async url(path) { return chk(await sb.storage.from('files').createSignedUrl(path, 3600)).signedUrl; },
+    async url(path, dl) { return chk(await sb.storage.from('files').createSignedUrl(path, 3600, dl ? { download: dl } : undefined)).signedUrl; },
     async fn(name, body) {
       const { data, error } = await sb.functions.invoke(name, { body });
       if (error) {
@@ -106,7 +106,9 @@ function demoAPI() {
   c = cust(m, '해오름빌딩', '관리소장', '건물관리', '02-555-0402', 'haeoreum@example.com'); kase(c, { kind: '갱신', ins_type: '시설소유관리자배상', status: '완료', insurer: 'KB손보', premium: 350000, contract_date: day(-8), expiry: day(357), ago: 9 });
   const clone = x => JSON.parse(JSON.stringify(x));
   const me = () => P.find(p => p.id === uid);
-  const vis = t => D[t].filter(r => me().role === 'admin' || r.owner === uid || (t === 'files' && r.kind === '양식'));
+  const inT = r => Array.isArray(r.team) && r.team.some(x => x.id === uid);
+  const caseVis = id => { const c = D.cases.find(x => x.id === id); return !!c && (c.owner === uid || inT(c)); };
+  const vis = t => D[t].filter(r => me().role === 'admin' || r.owner === uid || (t === 'files' && r.kind === '양식') || (t === 'cases' && inT(r)) || (['logs', 'mails', 'files'].includes(t) && r.case_id && caseVis(r.case_id)));
   const api = {
     demo: true,
     get uid() { return uid; },

@@ -259,3 +259,31 @@ alter table mails add column if not exists label text;
 alter table mails add column if not exists sent_at timestamptz;
 drop policy if exists p_settings_relay_read on settings;
 create policy p_settings_relay_read on settings for select to authenticated using (key = 'relay_seen');
+-- 공동 담당 · 증권 보관 (2026-12-16)
+alter table cases add column if not exists team jsonb not null default '[]'::jsonb;
+alter table cases add column if not exists team_memo text;
+create or replace function public.in_team(t jsonb) returns boolean language sql stable as $f$
+  select coalesce(t @> jsonb_build_array(jsonb_build_object('id', auth.uid()::text)), false) $f$;
+create or replace function public.case_visible(cid bigint) returns boolean language sql stable security definer set search_path = public as $f$
+  select exists(select 1 from cases c where c.id = cid and (c.owner = auth.uid() or public.in_team(c.team) or public.is_admin())) $f$;
+create or replace function public.file_visible(p text) returns boolean language sql stable security definer set search_path = public as $f$
+  select exists(select 1 from files f where f.path = p and (f.owner = auth.uid() or f.kind = '양식' or (f.case_id is not null and public.case_visible(f.case_id)))) $f$;
+drop policy if exists p_cases_sel on cases;
+create policy p_cases_sel on cases for select to authenticated using (is_active() and (owner = auth.uid() or is_admin() or in_team(team)));
+drop policy if exists p_cases_upd on cases;
+create policy p_cases_upd on cases for update to authenticated using (is_active() and (owner = auth.uid() or is_admin() or in_team(team))) with check (is_active() and (owner = auth.uid() or is_admin() or in_team(team)));
+drop policy if exists p_logs_sel on logs;
+create policy p_logs_sel on logs for select to authenticated using (is_active() and (owner = auth.uid() or is_admin() or (case_id is not null and case_visible(case_id))));
+drop policy if exists p_logs_ins on logs;
+create policy p_logs_ins on logs for insert to authenticated with check (is_active() and (owner = auth.uid() or is_admin() or (case_id is not null and case_visible(case_id))));
+drop policy if exists p_mails_sel on mails;
+create policy p_mails_sel on mails for select to authenticated using (is_active() and (owner = auth.uid() or is_admin() or (case_id is not null and case_visible(case_id))));
+drop policy if exists p_mails_upd on mails;
+create policy p_mails_upd on mails for update to authenticated using (is_active() and (owner = auth.uid() or is_admin() or (case_id is not null and case_visible(case_id)))) with check (is_active());
+drop policy if exists p_files_read on files;
+create policy p_files_read on files for select to authenticated using (is_active() and (owner = auth.uid() or is_admin() or kind = '양식' or (case_id is not null and case_visible(case_id))));
+drop policy if exists p_files_write on files;
+create policy p_files_write on files for insert to authenticated with check (is_active() and (owner = auth.uid() or is_admin() or (case_id is not null and case_visible(case_id))) and (kind <> '양식' or is_admin()));
+drop policy if exists s_files_read on storage.objects;
+create policy s_files_read on storage.objects for select to authenticated
+  using (bucket_id = 'files' and public.is_active() and ((storage.foldername(name))[1] = auth.uid()::text or (storage.foldername(name))[1] = 'forms' or public.is_admin() or public.file_visible(name)));

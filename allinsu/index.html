@@ -12,7 +12,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="app.css?v=1797407364">
+<link rel="stylesheet" href="app.css?v=1797419948">
 </head>
 <body>
 <header class="top">
@@ -161,6 +161,8 @@
       <div class="fl"><label for="lp-own">업무 담당자</label><select id="lp-own"></select></div>
     </div>
     <div class="hint" id="lp-meta"></div>
+    <div class="fl"><span class="lb2">공동 담당 (협업) <span class="kd">같이 보고 고칠 수 있어요 · 실적 배분 %</span></span><div id="lp-team" class="tmbox"></div></div>
+    <div class="fl"><label for="lp-tmemo">협업 메모 <span class="kd">공동 담당자끼리 나누는 메모 (역할, 진행 상황 등)</span></label><textarea id="lp-tmemo" placeholder="예: 견적은 하나 님, 고객 통화는 오케가 진행"></textarea></div>
     <div class="fl"><label for="lp-type">보험종목</label><input id="lp-type" list="dl-type" autocomplete="off"></div>
     <div class="two">
       <div class="fl"><label for="lp-co">회사명</label><input id="lp-co" autocomplete="off"></div>
@@ -181,6 +183,9 @@
     <label class="upl" for="lp-pdf"><b>증권 PDF 올리기</b><span>보험사·증권번호·보험료·계약일·만기일을 자동으로 채우고 증권 파일도 보관해요</span></label>
     <input type="file" id="lp-pdf" accept="application/pdf,.pdf" class="hide">
     <div id="lp-pdf-r" class="pdfr hide"></div>
+    <div class="fl"><span class="lb2">보관된 증권·계약 서류 <span class="kd">언제든 열기·내려받기</span></span><div id="lp-polfiles"></div>
+      <label class="add" for="lp-polup" style="display:flex;align-items:center;justify-content:center;cursor:pointer;margin-top:8px">+ 증권·청약서·계약 서류 올리기 (여러 개, 사진도 가능)</label>
+      <input type="file" id="lp-polup" multiple accept="application/pdf,image/*,.pdf,.hwp,.hwpx,.doc,.docx,.xls,.xlsx,.zip" class="hide"></div>
     <div class="two">
       <div class="fl"><label for="lp-ins">보험사</label><select id="lp-ins"></select><div class="err">보험사를 골라 주세요</div></div>
       <div class="fl"><label for="lp-insp">보험사 담당</label><input id="lp-insp" placeholder="예: 이강준" autocomplete="off"></div>
@@ -345,9 +350,9 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js" defer></script>
-<script src="config.js?v=1797407364"></script>
-<script src="data.js?v=1797407364"></script>
-<script src="api.js?v=1797407364"></script>
-<script src="app.js?v=1797407364"></script>
+<script src="config.js?v=1797419948"></script>
+<script src="data.js?v=1797419948"></script>
+<script src="api.js?v=1797419948"></script>
+<script src="app.js?v=1797419948"></script>
 </body>
 </html>
