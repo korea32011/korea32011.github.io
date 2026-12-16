@@ -50,12 +50,21 @@ const DRX=/(20\d{2})\s*[년.\-\/]\s*(\d{1,2})\s*[월.\-\/]\s*(\d{1,2})/g;
 const iso=m=>`${m[1]}-${String(m[2]).padStart(2,'0')}-${String(m[3]).padStart(2,'0')}`;
 function parsePolicy(t){const o={},flat=t.replace(/[ \t\u00a0\u3000]+/g,'');
  const ins=INS_RX.find(([,rx])=>rx.test(flat));if(ins)o.ins=ins[0];
- const pol=flat.match(/증권\s*번\s*호\s*[:：]?\s*([0-9A-Z][0-9A-Z\- ]{5,24}[0-9A-Z])/i);if(pol)o.pol=pol[1].replace(/\s/g,'');
+ const PN='([0-9A-Z][0-9A-Z\-]{5,24}[0-9A-Z])',cand=[],seen=new Set();
+ const addC=(lab,rx)=>{for(const m of flat.matchAll(rx)){const v=m[1].replace(/\s/g,'');if(/^\d{4}[\-.]?\d{2}[\-.]?\d{2}$/.test(v)||/^0\d{1,2}-?\d{3,4}-?\d{4}$/.test(v)||seen.has(v))continue;seen.add(v);cand.push({lab,v})}};
+ addC('증권번호',new RegExp('증권\\s*(?:\\(\\s*계약\\s*\\)\\s*)?번\\s*호\\s*[:：]?\\s*'+PN,'gi'));
+ addC('증서번호',new RegExp('증서\\s*번\\s*호\\s*[:：]?\\s*'+PN,'gi'));
+ addC('계약번호',new RegExp('계약\\s*번\\s*호\\s*[:：]?\\s*'+PN,'gi'));
+ addC('Policy No',new RegExp('(?:Policy|증권)\\s*No\\.?\\s*[:：]?\\s*'+PN,'gi'));
+ if(cand.length){o.pol=cand[0].v;o.polLab=cand[0].lab;o.polCand=cand.slice(0,4)}
  const pi=flat.search(/보험\s*기간|계약\s*기간|보장\s*기간/);const ds=[...(pi>=0?flat.slice(pi):flat).matchAll(DRX)];if(ds[0])o.ctr=iso(ds[0]);if(ds[1])o.exp=iso(ds[1]);
  const keys=['합계\\s*보험료','총\\s*보험료','영수\\s*보험료','적용\\s*보험료','월\\s*보험료','1회\\s*보험료','보험료\\s*합계','납입\\s*보험료','보험료'];
  for(const k of keys){const m=flat.match(new RegExp(k+'\\s*[:：]?\\s*(?:\\(?원\\)?\\s*)?([0-9]{1,3}(?:,[0-9]{3})+|[0-9]{4,})\\s*원?'));if(m){o.prem=+m[1].replace(/,/g,'');o.premKey=k.replace(/\\\\s\*/g,'');break}}
  const pay=flat.match(/(\d{1,2})\s*년\s*납|(전기납)/);if(pay)o.pay=pay[1]||'전기납';
  const term=flat.match(/(\d{2,3})\s*세\s*만기|(\d{1,2})\s*년\s*만기|(종신)/);if(term)o.term=term[1]?term[1]+'세':term[2]||term[3];
+ if(o.ctr&&o.exp){const days=(new Date(o.exp)-new Date(o.ctr))/864e5;if(days>400){o.long=true;const y=Math.round(days/365.25);if(!o.term&&y>1)o.term=String(y)}}
+ if(/월\s*납|매월|납\s*입\s*기\s*간|년\s*납|전기납|장기|적립\s*보험료|만기\s*환급/.test(flat))o.long=o.long||/월\s*납|년\s*납|전기납|납\s*입\s*기\s*간/.test(flat);
+ o.life=/(질병|상해|암|수술|입원|사망|후유장해|실손|간병|치매)\s*(보험|특약|진단)/.test(flat)&&!/(화재|재물|건물|시설|배상)/.test(flat);
  const prod=flat.match(/상\s*품\s*명\s*[:：]?\s*([^\n]{4,40}?)(?=\s{2,}|\n|증권|계약자|$)/);if(prod)o.prod=prod[1].trim();
  return o}
 let pdfLib=null;

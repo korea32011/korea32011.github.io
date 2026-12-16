@@ -42,12 +42,13 @@ async function act(fn, okMsg) {
   try { me = await API.session(); } catch (_) { /* */ }
   if (me) await start(me); else $('login').classList.remove('hide');
 })();
+try { const sid = localStorage.getItem('allinsu_id'); if (sid) { $('lg-id').value = sid; $('lg-save').checked = true; } } catch (_) { }
 $('lg-form').onsubmit = async e => {
   e.preventDefault();
   const id = $('lg-id').value.trim(), pw = $('lg-pw').value;
   if (!id || !pw) { $('lg-err').textContent = '아이디와 비밀번호를 넣어 주세요'; return; }
   $('lg-err').textContent = ''; busy(true);
-  try { const me = await API.login(id, pw); $('lg-pw').value = ''; await start(me); }
+  try { const me = await API.login(id, pw); $('lg-pw').value = ''; try { if ($('lg-save').checked) localStorage.setItem('allinsu_id', id); else localStorage.removeItem('allinsu_id'); } catch (_) { } await start(me); }
   catch (er) { $('lg-err').textContent = er.message; }
   finally { busy(false); }
 };
@@ -361,15 +362,19 @@ $('lp-pdf').addEventListener('change', async () => {
   const got = [];
   document.querySelectorAll('#lp-st button').forEach(b => b.setAttribute('aria-pressed', b.textContent === '완료'));
   if (o.ins && markAuto('lp-ins', o.ins)) got.push('보험사');
-  if (markAuto('lp-pol', o.pol)) got.push('증권번호');
+  let kindNote = '';
+  if (o.long && !isLong()) { const nk = o.life ? '장기인보험' : '장기재물'; document.querySelectorAll('#lp-kind button').forEach(b => b.setAttribute('aria-pressed', b.textContent === nk)); lpLong(); kindNote = ` 보험기간이 1년보다 길어서 구분을 <b>${nk}</b>(으)로 바꿨어요. 아니면 구분을 다시 골라 주세요.`; }
+  if (markAuto('lp-pol', o.pol)) got.push(o.polLab && o.polLab !== '증권번호' ? `증권번호(${o.polLab})` : '증권번호');
   if (markAuto('lp-prem', o.prem)) got.push('보험료');
   if (markAuto('lp-ctr', o.ctr)) got.push('계약일자');
   if (markAuto('lp-exp', o.exp)) got.push('만기일'); else calcExp();
   if (isLong()) { if (markAuto('lp-pay', o.pay)) got.push('납입기간'); if (markAuto('lp-term', o.term)) got.push('보장기간'); }
   const up = await act(() => API.upload(f, { kind: '증권', case_id: curL.id, customer_id: curL.customer_id, owner: curL.owner }));
   if (up) { D.files.unshift(up); renderLpFiles(curL); }
-  box.innerHTML = got.length ? `<b>${got.join(', ')}</b>을(를) 채웠어요. 파란 칸을 확인하고 저장을 누르세요.${up ? ' 증권 파일도 보관했어요.' : ''}` : `<b>내용을 자동으로 읽지 못했어요.</b> 직접 입력해 주세요.${up ? ' 증권 파일은 보관했어요.' : ''}`;
+  const alt = (o.polCand || []).length > 1 ? `<div class="polalt">증권번호 후보: ${o.polCand.map(c => `<button type="button" data-pol="${esc(c.v)}">${esc(c.lab)} ${esc(c.v)}</button>`).join('')}</div>` : '';
+  box.innerHTML = (got.length ? `<b>${got.join(', ')}</b>을(를) 채웠어요. 파란 칸을 확인하고 저장을 누르세요.${up ? ' 증권 파일도 보관했어요.' : ''}` : `<b>내용을 자동으로 읽지 못했어요.</b> 직접 입력해 주세요.${up ? ' 증권 파일은 보관했어요.' : ''}`) + kindNote + alt;
 });
+$('lp-pdf-r').addEventListener('click', e => { const b = e.target.closest('[data-pol]'); if (!b) return; $('lp-pol').value = b.dataset.pol; $('lp-pol').classList.add('auto'); toast('증권번호를 바꿨어요'); });
 function markAuto(id, v) { const el = $(id); if (v === undefined || v === null || v === '') return false; if (el.tagName === 'SELECT' && ![...el.options].some(o => o.value === String(v) || o.text === String(v))) return false; el.value = v; el.classList.add('auto'); el.addEventListener('input', () => el.classList.remove('auto'), { once: true }); return true; }
 
 /* 고객 회신 */
