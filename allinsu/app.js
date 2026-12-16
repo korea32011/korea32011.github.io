@@ -694,6 +694,26 @@ async function renderAiUse() {
 $('ap-lim').addEventListener('change', () => { const v = Math.max(1, Math.min(1000, +$('ap-lim').value || 100)); act(() => API.setSetting('ai_limit', v), `1인 하루 ${v}번으로 정했어요`); });
 function renderForms() { const fs = forms(); $('ap-forms').innerHTML = fs.length ? `<div class="flist">${fs.map(f => `<span><button type="button" class="f" data-fid="${f.id}">📎 ${esc(f.name)}</button><button type="button" class="x" data-fdel="${f.id}" aria-label="${esc(f.name)} 지우기">×</button></span>`).join('')}</div>` : '<p class="empty">아직 올린 양식 파일이 없어요.</p>'; }
 $('ap-forms').onclick = e => { const f = e.target.closest('[data-fid]'); if (f) { openFile(byId('files', +f.dataset.fid)); return; } const d = e.target.closest('[data-fdel]'); if (d) { const fl = byId('files', +d.dataset.fdel); if (confirmDel(fl.name)) act(async () => { await API.removeFile(fl); await reload(); renderForms(); }, '양식 파일을 지웠어요'); } };
+$('ap-form-nate').onclick = async () => {
+  if (!RELAY.alive) { toast('사무실 PC 메일 중계가 꺼져 있어요. 켜진 뒤에 다시 눌러 주세요'); return; }
+  if (!window.confirm('네이트 보낸메일함에서 최근 6개월 "필요서류" 메일의 첨부파일을 양식으로 가져올까요?\n\n고객 개인 서류(증권·사업자등록증 등)가 섞여 있으면 가져온 뒤 × 로 지워 주세요. 양식은 조직원 모두가 볼 수 있어요.')) return;
+  await act(async () => {
+    await API.setSetting('forms_import', { status: 'requested', by: ME.id, at: new Date().toISOString(), days: 180, match: '필요서류', max: 40 });
+    $('ap-form-nate').disabled = true; $('ap-form-nate-h').textContent = '사무실 PC가 보낸메일함을 읽고 있어요. 1~3분 걸려요…';
+    for (let i = 0; i < 60; i++) {
+      await new Promise(r => setTimeout(r, 5000));
+      const v = await API.setting('forms_import');
+      if (v && (v.status === 'done' || v.status === 'error')) {
+        $('ap-form-nate').disabled = false;
+        await reload(); renderForms();
+        if (v.status === 'error') { $('ap-form-nate-h').textContent = '가져오지 못했어요: ' + (v.error || ''); toast('양식을 가져오지 못했어요'); }
+        else { const n = (v.added || []).length; $('ap-form-nate-h').textContent = n ? `${n}개를 가져왔어요: ${(v.added || []).join(', ')}` : '새로 가져올 첨부파일이 없었어요 (이미 있는 이름은 건너뜀).'; toast(n ? `양식 ${n}개를 가져왔어요. 필요 없는 건 × 로 지우세요` : '새로 가져올 첨부파일이 없었어요'); }
+        return;
+      }
+    }
+    $('ap-form-nate').disabled = false; $('ap-form-nate-h').textContent = '아직 진행 중이에요. 잠시 뒤 새로고침해서 확인해 주세요.';
+  });
+};
 $('ap-form-file').onchange = async () => { const fs = [...$('ap-form-file').files]; $('ap-form-file').value = ''; await act(async () => { for (const f of fs) await API.upload(f, { kind: '양식' }); await reload(); renderForms(); }, `양식 파일 ${fs.length}개를 올렸어요`); };
 
 /* ---------- AI 질문 ---------- */
