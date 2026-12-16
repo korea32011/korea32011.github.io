@@ -16,7 +16,7 @@ const kstDate = ts => ts ? new Date(new Date(ts).getTime() + 9 * 3600e3).toISOSt
 const kstTime = ts => { if (!ts) return ''; const d = new Date(new Date(ts).getTime() + 9 * 3600e3).toISOString(); return `${+d.slice(5, 7)}/${+d.slice(8, 10)} ${d.slice(11, 16)}`; };
 const isEmail = v => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(v || '').trim());
 
-let API = null, ME = null, PEOPLE = [];
+let API = null, ME = null, PEOPLE = [], ALLP = [];
 let D = { customers: [], cases: [], quotes: [], logs: [], mails: [], files: [] };
 const isAdmin = () => !!ME && ME.role === 'admin';
 const nameOf = id => (PEOPLE.find(p => p.id === id) || {}).name || '(알 수 없음)';
@@ -56,7 +56,7 @@ $('logoutBtn').onclick = async () => { await API.logout(); location.reload(); };
 
 async function start(me) {
   ME = me; busy(true);
-  try { PEOPLE = await API.people(); D = await API.loadAll(); }
+  try { PEOPLE = await API.people(); ALLP = await API.peopleAll().catch(() => PEOPLE); D = await API.loadAll(); }
   catch (e) { toast('데이터를 불러오지 못했어요: ' + e.message); }
   busy(false);
   $('login').classList.add('hide');
@@ -664,20 +664,20 @@ $('pw-form').onsubmit = async e => {
   await act(() => API.changePw(a), '비밀번호를 바꿨어요. 다음 로그인부터 새 비밀번호를 쓰세요'); $('pw-1').value = ''; $('pw-2').value = '';
 };
 function renderAcct() {
-  $('ap-list').innerHTML = PEOPLE.map(p => `<div class="arow${p.active ? '' : ' off'}"><div><b>${esc(p.name)}</b> <span class="kd">${esc(p.login)} · ${p.role === 'admin' ? '관리자' : '조직원'}${p.active ? '' : ' · 사용 중지'}</span></div>${p.id === ME.id ? '<span class="kd">나</span>' : `<div class="ab"><button type="button" data-ren="${p.id}">이름</button><button type="button" data-pw="${p.id}">비밀번호 초기화</button><button type="button" data-act="${p.id}">${p.active ? '사용 중지' : '다시 사용'}</button></div>`}</div>`).join('');
+  $('ap-list').innerHTML = (ALLP.length ? ALLP : PEOPLE).map(p => `<div class="arow${p.active ? '' : ' off'}"><div><b>${esc(p.name)}</b> <span class="kd">${esc(p.login)} · ${p.role === 'admin' ? '관리자' : '조직원'}${p.active ? '' : ' · 사용 중지'}</span></div>${p.id === ME.id ? '<span class="kd">나</span>' : `<div class="ab"><button type="button" data-ren="${p.id}">이름</button><button type="button" data-pw="${p.id}">비밀번호 초기화</button><button type="button" data-act="${p.id}">${p.active ? '사용 중지' : '다시 사용'}</button></div>`}</div>`).join('');
 }
 $('ap-list').onclick = async e => {
   const pw = e.target.closest('[data-pw]'), ac = e.target.closest('[data-act]'), rn = e.target.closest('[data-ren]');
-  if (pw) { const p = PEOPLE.find(x => x.id === pw.dataset.pw); const np = window.prompt(`${p.name}님의 새 임시 비밀번호 (6자 이상)`); if (!np) return; if (np.length < 6) { toast('6자 이상으로 정해 주세요'); return; } await act(() => API.fn('admin-users', { action: 'reset', id: p.id, password: np }), `${p.name}님 비밀번호를 바꿨어요. 본인에게 알려주세요`); }
-  if (ac) { const p = PEOPLE.find(x => x.id === ac.dataset.act); if (p.active && !window.confirm(`${p.name}님 계정을 사용 중지할까요? 바로 로그인이 막혀요.`)) return; await act(async () => { await API.fn('admin-users', { action: 'active', id: p.id, active: !p.active }); PEOPLE = await API.people(); renderAcct(); }, p.active ? '사용 중지했어요' : '다시 쓸 수 있게 했어요'); }
-  if (rn) { const p = PEOPLE.find(x => x.id === rn.dataset.ren); const nm = window.prompt('바꿀 이름', p.name); if (!nm || !nm.trim()) return; await act(async () => { await API.fn('admin-users', { action: 'rename', id: p.id, name: nm.trim() }); PEOPLE = await API.people(); renderAcct(); renderAll(); }, '이름을 바꿨어요'); }
+  if (pw) { const p = ALLP.find(x => x.id === pw.dataset.pw); const np = window.prompt(`${p.name}님의 새 임시 비밀번호 (6자 이상)`); if (!np) return; if (np.length < 6) { toast('6자 이상으로 정해 주세요'); return; } await act(() => API.fn('admin-users', { action: 'reset', id: p.id, password: np }), `${p.name}님 비밀번호를 바꿨어요. 본인에게 알려주세요`); }
+  if (ac) { const p = ALLP.find(x => x.id === ac.dataset.act); if (p.active && !window.confirm(`${p.name}님 계정을 사용 중지할까요? 바로 로그인이 막혀요.`)) return; await act(async () => { await API.fn('admin-users', { action: 'active', id: p.id, active: !p.active }); PEOPLE = await API.people(); ALLP = await API.peopleAll().catch(() => PEOPLE); renderAcct(); }, p.active ? '사용 중지했어요' : '다시 쓸 수 있게 했어요'); }
+  if (rn) { const p = ALLP.find(x => x.id === rn.dataset.ren); const nm = window.prompt('바꿀 이름', p.name); if (!nm || !nm.trim()) return; await act(async () => { await API.fn('admin-users', { action: 'rename', id: p.id, name: nm.trim() }); PEOPLE = await API.people(); ALLP = await API.peopleAll().catch(() => PEOPLE); renderAcct(); renderAll(); }, '이름을 바꿨어요'); }
 };
 $('ap-form').onsubmit = async e => {
   e.preventDefault(); const f = $('ap-form'); f.querySelectorAll('.fl.bad').forEach(x => x.classList.remove('bad'));
   const name = $('ap-name').value.trim(), login = $('ap-id').value.trim().toLowerCase(), pw = $('ap-pw').value; let ok = true;
   if (!name) { $('ap-name').closest('.fl').classList.add('bad'); ok = false; } if (!/^[a-z0-9._-]{2,20}$/.test(login)) { $('ap-id').closest('.fl').classList.add('bad'); ok = false; } if (pw.length < 6) { $('ap-pw').closest('.fl').classList.add('bad'); ok = false; }
   if (!ok) return;
-  const r = await act(async () => { await API.fn('admin-users', { action: 'create', login, name, password: pw }); PEOPLE = await API.people(); renderAcct(); resetForms(); return true; }, `${name}님 계정을 만들었어요. 아이디 ${login}, 임시 비밀번호를 알려주세요`);
+  const r = await act(async () => { await API.fn('admin-users', { action: 'create', login, name, password: pw }); PEOPLE = await API.people(); ALLP = await API.peopleAll().catch(() => PEOPLE); renderAcct(); resetForms(); return true; }, `${name}님 계정을 만들었어요. 아이디 ${login}, 임시 비밀번호를 알려주세요`);
   if (r) { $('ap-name').value = ''; $('ap-id').value = ''; $('ap-pw').value = ''; }
 };
 async function renderAiUse() {

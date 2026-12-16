@@ -28,6 +28,7 @@ function realAPI(cfg) {
     async logout() { await sb.auth.signOut(); uid = null; },
     async changePw(pw) { chk(await sb.auth.updateUser({ password: pw })); },
     async people() { return chk(await sb.from('profiles').select('*').neq('login', 'relay').order('created_at')); },
+    async peopleAll() { return chk(await sb.from('profiles').select('*').order('created_at')); },
     async mails() { return chk(await sb.from('mails').select('*').order('id', { ascending: false })); },
     async loadAll() {
       const out = {};
@@ -120,6 +121,7 @@ function demoAPI() {
     async logout() { uid = null; },
     async changePw(pw) { PW[me().login] = pw; },
     async people() { return clone(P); },
+    async peopleAll() { return clone(P); },
     async mails() { return clone(vis('mails')).sort((x, y) => y.id - x.id); },
     async loadAll() { const o = {}; TABLES.forEach(t => { o[t] = clone(vis(t)).sort((a, b) => b.id - a.id); }); return o; },
     async ins(t, row) { const r = { id: ++seq, owner: uid, created_at: now(), ...row }; if (t === 'cases') r.writer = r.writer || uid; D[t].push(r); return clone(r); },
