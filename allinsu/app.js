@@ -477,9 +477,10 @@ $('q-list').addEventListener('click', async e => {
 
 /* ---------- 메일 보내기 ---------- */
 let MS = null; // {mode, c, tpl, docsOn:[], att:Set(file id), extra:[file rows]}
-const normName = s => String(s || '').toLowerCase().replace(/\.[a-z0-9]{1,5}$/i, '').replace(/[\s_\-\[\]\(\)]/g, '');
+const normName = s => String(s || '').toLowerCase().replace(/\.[a-z0-9]{1,5}$/i, '').replace(/[\s_+\-\[\]\(\)]/g, '');
 const forms = () => D.files.filter(f => f.kind === '양식');
-const formFor = name => forms().find(f => normName(f.name) === normName(name));
+const formFor = name => { const n = String(name).normalize('NFC'); return forms().find(f => String(f.name).normalize('NFC') === n) || forms().find(f => normName(String(f.name).normalize('NFC')) === normName(n)); };
+const rawTpl = () => MS.mode === 'doc' && MS.tpl && MS.tpl.b; // 네이트 원문 그대로 쓰는 양식
 function mailBody() {
   const c = MS.c, who = ME.name;
   if (MS.mode === 'renew') {
@@ -487,6 +488,7 @@ function mailBody() {
     return `안녕하세요, ${nm ? nm + '님' : c.company + ' 담당자님'}.\n보험대리점 올인슈 ${who}입니다.\n\n${c.company}에 가입하신 보험의 만기가 다가와 갱신 안내드립니다.\n\n■ 현재 계약\n- 보험사: ${c.insurer || ''}\n- 보험 종류: ${c.ins_type || ''}\n- 만기일: ${c.expiry || ''}\n- 현재 보험료: 연 ${won(c.premium)}\n\n■ 확인 부탁드릴 내용\n${sel.map(d => '- ' + d).join('\n')}\n\n변경사항이 없으면 "변경 없음"으로 회신 주셔도 됩니다. 확인되는 대로 보험사별 갱신 견적을 비교해서 보내드리겠습니다.\n\n감사합니다.\n올인슈 ${who} 드림`;
   }
   if (MS.mode === 'free') return `안녕하세요, ${c.contact || c.company + ' 담당자'}님.\n보험대리점 올인슈 ${who}입니다.\n\n\n\n감사합니다.\n올인슈 ${who} 드림`;
+  if (rawTpl()) return MS.tpl.b;
   const t = MS.tpl || GEN, sel = t.d.filter(d => MS.docsOn.includes(d)), at = attNames();
   const intro = MS.mode === 'more' ? '보내주신 서류 잘 받았습니다. 아래 서류만 추가로 보내주시면 바로 진행하겠습니다.' : `문의 주신 ${t.n || c.ins_type} 관련 필요서류 안내드립니다.`;
   return `안녕하세요, ${c.contact || c.company + ' 담당자'}님.\n보험대리점 올인슈 ${who}입니다.\n\n${intro}\n\n■ 요청서류\n${sel.map(d => '- ' + d).join('\n')}\n` + (t.x && MS.mode !== 'more' ? `\n${t.x}\n` : '') + (at.length ? `\n■ 첨부파일\n${at.map(a => '- ' + a).join('\n')}\n` : '') + `\n확인하시어 회신 주시면 보험사별 보험료 비교하여 안내드리겠습니다.\n\n감사합니다.\n올인슈 ${who} 드림`;
@@ -504,12 +506,13 @@ function mailRefresh(keepText) {
   const t = MS.tpl || GEN;
   $('ms-tplw').classList.toggle('hide', MS.mode !== 'doc');
   $('ms-docsw').classList.toggle('hide', MS.mode === 'free');
+  $('ms-docsl').textContent = rawTpl() ? '회신 때 확인할 서류 (본문은 안 바뀌어요. 아래에서 직접 고치세요)' : '필요서류 (눌러서 빼거나 넣기)';
   const docList = MS.mode === 'renew' ? RENEW_D : MS.mode === 'more' ? MS.docsOn.concat(t.d.filter(d => !MS.docsOn.includes(d))) : t.d;
   $('ms-docs').innerHTML = docList.map(d => `<button type="button" aria-pressed="${MS.docsOn.includes(d)}">${esc(d)}</button>`).join('');
   const cands = attCands(), missingForms = MS.mode === 'doc' && MS.tpl ? MS.tpl.a.filter(a => !formFor(a)) : [];
   $('ms-att').innerHTML = (cands.length ? cands.map(x => `<button type="button" class="f" data-att="${x.f.id}" aria-pressed="${MS.att.has(x.f.id)}">📎 ${esc(x.f.name)}</button>`).join('') : '') + (missingForms.length ? `<span class="hint" style="display:block;width:100%">양식 파일이 아직 없어요: ${missingForms.map(esc).join(', ')} ${isAdmin() ? '(설정 → 메일 첨부 양식 파일에서 올리면 자동 첨부돼요)' : '(지점장에게 양식 파일을 올려 달라고 하세요)'}</span>` : '') + (!cands.length && !missingForms.length ? '<span class="hint">첨부파일 없음</span>' : '');
   if (!keepText) {
-    $('ms-sub').value = MS.mode === 'renew' ? `[올인슈] ${MS.c.company} ${MS.c.ins_type || ''} 갱신 안내드립니다 (만기 ${md(MS.c.expiry)})` : MS.mode === 'more' ? `[올인슈] ${(MS.tpl || { n: MS.c.ins_type }).n || MS.c.ins_type} 추가 서류 요청드립니다.` : MS.mode === 'free' ? `[올인슈] ${MS.c.company} 안내드립니다.` : `[올인슈] ${t.n || MS.c.ins_type} 필요서류 안내드립니다.`;
+    $('ms-sub').value = MS.mode === 'renew' ? `[올인슈] ${MS.c.company} ${MS.c.ins_type || ''} 갱신 안내드립니다 (만기 ${md(MS.c.expiry)})` : MS.mode === 'more' ? `[올인슈] ${(MS.tpl || { n: MS.c.ins_type }).n || MS.c.ins_type} 추가 서류 요청드립니다.` : MS.mode === 'free' ? `[올인슈] ${MS.c.company} 안내드립니다.` : t.s || `[올인슈] ${t.n || MS.c.ins_type} 필요서류 안내드립니다.`;
     $('ms-body').value = mailBody();
   }
 }
@@ -528,9 +531,9 @@ function openMail(c, mode, docs) {
 }
 $('ms-tpl').innerHTML = '<option value="">기본 양식</option>' + TPL.map((t, i) => `<option value="${i}">${esc(t.n)}</option>`).join('');
 $('ms-tpl').onchange = () => { MS.tpl = $('ms-tpl').value === '' ? null : TPL[+$('ms-tpl').value]; const t = MS.tpl || GEN; MS.docsOn = [...t.d]; MS.att = new Set([...MS.att].filter(id => !forms().some(f => f.id === id))); t.a.forEach(a => { const f = formFor(a); if (f) MS.att.add(f.id); }); mailRefresh(); };
-$('ms-docs').onclick = e => { const b = e.target.closest('button'); if (!b) return; const d = b.textContent; MS.docsOn = MS.docsOn.includes(d) ? MS.docsOn.filter(x => x !== d) : [...MS.docsOn, d]; const s = $('ms-sub').value; mailRefresh(); $('ms-sub').value = s; };
-$('ms-att').onclick = e => { const b = e.target.closest('[data-att]'); if (!b) return; const id = +b.dataset.att; MS.att.has(id) ? MS.att.delete(id) : MS.att.add(id); const s = $('ms-sub').value; mailRefresh(); $('ms-sub').value = s; };
-$('ms-up').onchange = async () => { const fs = [...$('ms-up').files]; $('ms-up').value = ''; for (const f of fs) { const up = await act(() => API.upload(f, { kind: '기타', case_id: MS.c.id, customer_id: MS.c.customer_id, owner: MS.c.owner })); if (up) { D.files.unshift(up); MS.extra.push(up); MS.att.add(up.id); } } const s = $('ms-sub').value; mailRefresh(); $('ms-sub').value = s; };
+$('ms-docs').onclick = e => { const b = e.target.closest('button'); if (!b) return; const d = b.textContent; MS.docsOn = MS.docsOn.includes(d) ? MS.docsOn.filter(x => x !== d) : [...MS.docsOn, d]; const s = $('ms-sub').value; mailRefresh(!!rawTpl()); $('ms-sub').value = s; };
+$('ms-att').onclick = e => { const b = e.target.closest('[data-att]'); if (!b) return; const id = +b.dataset.att; MS.att.has(id) ? MS.att.delete(id) : MS.att.add(id); const s = $('ms-sub').value; mailRefresh(!!rawTpl()); $('ms-sub').value = s; };
+$('ms-up').onchange = async () => { const fs = [...$('ms-up').files]; $('ms-up').value = ''; for (const f of fs) { const up = await act(() => API.upload(f, { kind: '기타', case_id: MS.c.id, customer_id: MS.c.customer_id, owner: MS.c.owner })); if (up) { D.files.unshift(up); MS.extra.push(up); MS.att.add(up.id); } } const s = $('ms-sub').value; mailRefresh(!!rawTpl()); $('ms-sub').value = s; };
 $('ms-x').onclick = closeSheets;
 document.querySelectorAll('#msheet [data-cp]').forEach(b => b.onclick = async () => { const el = $(b.dataset.cp), v = el.value; try { await navigator.clipboard.writeText(v); toast('복사했어요. 네이트 메일에 붙여넣으세요'); } catch (_) { el.select(); toast('복사가 막혀 있어요. 칸을 길게 눌러 복사하세요'); } });
 async function prepRenewCase() {
