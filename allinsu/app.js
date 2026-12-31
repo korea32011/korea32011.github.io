@@ -425,15 +425,27 @@ async function checkRelay() {
   $('relayBtn').classList.toggle('hide', !(q || e));
   return RELAY;
 }
+let polling = false;
 async function pollMails() {
+  if (polling || !ME) return;
+  polling = true;
   try {
-    const prevQ = new Set(mineQ('queued').map(m => m.id));
-    D.mails = await API.mails();
+    const prevQ = new Set(mineQ('queued').map(m => m.id)), prevIn = new Set(D.mails.filter(m => m.direction === 'in').map(m => m.id)), prevF = new Set(D.files.map(f => f.id));
+    const [mails, files] = await Promise.all([API.mails(), API.files()]);
+    D.mails = mails; D.files = files;
+    // 새 고객 회신·첨부가 들어왔으면 화면을 바로 다시 그려요 (첨부는 회신보다 조금 늦게 올 수 있어요)
+    const newIn = replyMails().filter(m => !prevIn.has(m.id)), newF = files.filter(f => f.mail_id && !prevF.has(f.id));
+    if (newIn.length || newF.length) {
+      renderAll();
+      if (curL && $('lpane').classList.contains('on') && [...newIn, ...newF].some(x => x.case_id === curL.id)) renderReplyBox(curL);
+    }
     const sent = D.mails.filter(m => prevQ.has(m.id) && m.status === 'sent').length, fail = D.mails.filter(m => prevQ.has(m.id) && m.status === 'error').length;
     if (sent || fail) { renderAll(); toast(fail ? `메일 ${fail}건을 보내지 못했어요. 위 알림에서 확인해 주세요` : `대기하던 메일 ${sent}건이 발송됐어요`); }
+    if (newIn.length) { const c = byId('cases', newIn[0].case_id) || {}; toast(`새 고객 회신이 왔어요: ${c.company || newIn[0].addr}${newIn.length > 1 ? ` 외 ${newIn.length - 1}건` : ''}`); }
     await checkRelay();
-  } catch (_) { }
+  } catch (_) { } finally { polling = false; }
 }
+document.addEventListener('visibilitychange', () => { if (!document.hidden && ME) pollMails(); });
 $('relayBtn').onclick = () => openQueue();
 $('q-close').onclick = () => closeSheets();
 function openQueue() {

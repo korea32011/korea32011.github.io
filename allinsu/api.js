@@ -29,6 +29,7 @@ function realAPI(cfg) {
     async changePw(pw) { chk(await sb.auth.updateUser({ password: pw })); },
     async people() { return chk(await sb.from('profiles').select('*').neq('login', 'relay').order('created_at')); },
     async peopleAll() { return chk(await sb.from('profiles').select('*').order('created_at')); },
+    async files() { return chk(await sb.from('files').select('*').order('id', { ascending: false }).limit(10000)); },
     async mails() { return chk(await sb.from('mails').select('*').order('id', { ascending: false })); },
     async loadAll() {
       const out = {};
@@ -124,6 +125,7 @@ function demoAPI() {
     async changePw(pw) { PW[me().login] = pw; },
     async people() { return clone(P); },
     async peopleAll() { return clone(P); },
+    async files() { return clone(vis('files')).sort((x, y) => y.id - x.id); },
     async mails() { return clone(vis('mails')).sort((x, y) => y.id - x.id); },
     async loadAll() { const o = {}; TABLES.forEach(t => { o[t] = clone(vis(t)).sort((a, b) => b.id - a.id); }); return o; },
     async ins(t, row) { const r = { id: ++seq, owner: uid, created_at: now(), ...row }; if (t === 'cases') r.writer = r.writer || uid; D[t].push(r); return clone(r); },
